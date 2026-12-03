@@ -1,0 +1,271 @@
+import Foundation
+import Observation
+
+@MainActor @Observable
+final class GameAppModel {
+    private(set) var catalog: ContentCatalog?
+    private(set) var archive = AppArchive()
+    private(set) var session: GameSession?
+    private(set) var loading = false
+    private(set) var loadStage = "Preparing your tower…"
+    private(set) var loadError: String?
+    private(set) var contentError = false
+    var message: String?
+    var practiceSetupRule: MemoryRule = .recall
+    private(set) var isActive = true
+    private(set) var isNavigating = false
+    var onFeedback: ((String) -> Void)?
+    @ObservationIgnored let store: ProgressStore
+    @ObservationIgnored private var writeTail: Task<Void, Never>?
+    @ObservationIgnored private var generation = UUID()
+    private(set) var practiceStreak = 0
+    @ObservationIgnored private var practiceSessionConfiguration: PracticeConfiguration?
+
+    init(store: ProgressStore = ProgressStore()) { self.store = store }
+
+    func load() async {
+        guard !loading else { return }
+        loading = true
+        loadError = nil
+        contentError = false
+        loadStage = "Checking game content…"
+        await Task.yield()
+        do {
+            catalog = try ContentCatalog.load()
+        } catch {
+            contentError = true
+            loadError = "Game content could not be loaded."
+            loading = false
+            return
+        }
+        loadStage = "Loading your progress…"
+        await Task.yield()
+        do {
+            archive = try await store.load()
+            loadStage = "Restoring your tower…"
+            await restoreSession()
+        } catch {
+            if case ProgressStore.StoreError.newerVersion = error { loadError = error.localizedDescription }
+            else { loadError = "Your saved progress could not be loaded." }
+        }
+        loading = false
+    }
+
+    private func restoreSession() async {
+        session?.cancel()
+        session = nil
+        guard archive.onboardingCompleted else { return }
+        if let result = archive.pendingResultPresentation {
+            session = GameSession(app: self, result: result)
+            practiceSessionConfiguration = session?.practiceConfiguration
+            return
+        }
+        if let draft = archive.activeRoundDraft {
+            let restored = GameSession(app: self, draft: draft)
+            session = restored
+            practiceSessionConfiguration = draft.practiceConfiguration
+            if draft.phase == .recalling || draft.phase == .paused || draft.phase == .evaluating || draft.phase == .saving || draft.phase == .saveFailed {
+                restored.restorePausedAnswer()
+            } else {
+                restored.restoreInterruptedStudy()
+            }
+        }
+    }
+
+    func adopt(_ saved: AppArchive) {
+        guard saved.revision >= archive.revision else { return }
+        archive = saved
+    }
+
+    /// Draft writes are queued in gesture order, while the actor merges each mutation into its latest archive.
+    func enqueueDraft(_ draft: RoundDraft) {
+        let previous = writeTail
+        let token = generation
+        writeTail = Task { [weak self] in
+            await previous?.value
+            guard let self, self.generation == token else { return }
+            do { self.adopt(try await self.store.saveDraft(draft)) }
+            catch {
+                self.message = "Your latest answer could not be saved. Keep this round open and try again."
+            }
+        }
+    }
+    func flushWrites() async { await writeTail?.value }
+    @discardableResult
+    func changeArchive(_ mutation: @escaping @Sendable (inout AppArchive) throws -> Void) async -> Bool {
+        do {
+            adopt(try await store.update(mutation))
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    func startCampaign(_ levelID: String, newCycle: Bool = false) async {
+        guard !isNavigating, let level = catalog?.level(levelID), archive.isUnlocked(levelID) else { return }
+        isNavigating = true
+        defer { isNavigating = false }
+        await flushWrites()
+        let success = await changeArchive { archive in
+            let existing = archive.activeCampaignBuilds[levelID]
+            if existing == nil || newCycle {
+                archive.activeCampaignBuilds[levelID] = CampaignBuild(levelID: levelID)
+            }
+            archive.pendingResultPresentation = nil
+            archive.activeRoundDraft = nil
+        }
+        guard success else { return }
+        session?.cancel()
+        if let build = archive.activeCampaignBuilds[levelID], build.status != .active,
+           let lastID = build.lastAppliedRoundID,
+           let previous = build.lastResult ?? archive.attempts.last(where: { $0.roundID == lastID }) {
+            // A plain re-entry cannot resurrect a collapsed cycle. Rebuild must be explicit.
+            session = GameSession(app: self, result: previous)
+        } else {
+            session = GameSession(app: self, mode: .campaign, levelID: levelID, pattern: level.pattern)
+        }
+        endPracticeSession()
+    }
+
+    func startEndless(newRun: Bool = false) async {
+        guard !isNavigating, archive.endlessUnlocked, let catalog else { return }
+        isNavigating = true
+        defer { isNavigating = false }
+        await flushWrites()
+        if let run = archive.endlessRun, run.status == .collapsed, !newRun,
+           let id = run.lastAppliedRoundID, let result = run.lastResult ?? archive.attempts.last(where: { $0.roundID == id }) {
+            session?.cancel()
+            session = GameSession(app: self, result: result)
+            return
+        }
+        let success = await changeArchive { archive in
+            if newRun || archive.endlessRun == nil {
+                if let old = archive.endlessRun, old.status == .active {
+                    archive.runSummaries.append(ProgressStore.summary(old, endedAt: Date(), reason: "Stopped"))
+                    archive.runSummaries = Array(archive.runSummaries.suffix(100))
+                }
+                archive.endlessRun = EndlessRun()
+            }
+            archive.pendingResultPresentation = nil
+            archive.activeRoundDraft = nil
+        }
+        guard success, let run = archive.endlessRun else { return }
+        do {
+            let band = catalog.endless.bands[run.difficultyBand - 1]
+            let template = try PatternGenerator.endless(rule: run.nextRule, band: band, previous: nil)
+            let pattern = try PatternGenerator.endless(rule: run.nextRule, band: band, previous: run.lastPatterns[template.configurationKey])
+            session?.cancel()
+            session = GameSession(app: self, mode: .endless, pattern: pattern)
+            endPracticeSession()
+        } catch { message = error.localizedDescription }
+    }
+
+    func startPractice(_ configuration: PracticeConfiguration) async {
+        guard !isNavigating else { return }
+        isNavigating = true
+        defer { isNavigating = false }
+        var clamped = configuration
+        clamped.clamp()
+        let config = clamped
+        practiceSetupRule = config.rule
+        if practiceSessionConfiguration != config { practiceStreak = 0 }
+        await flushWrites()
+        let success = await changeArchive { archive in
+            archive.practiceConfigurations[config.rule.rawValue] = config
+            archive.pendingResultPresentation = nil
+            archive.activeRoundDraft = nil
+        }
+        guard success else { return }
+        do {
+            let template = try PatternGenerator.practice(config, previous: nil)
+            let pattern = try PatternGenerator.practice(config, previous: archive.practiceLastPatterns[template.configurationKey])
+            session?.cancel()
+            session = GameSession(app: self, mode: .practice, pattern: pattern, practiceConfiguration: config)
+            practiceSessionConfiguration = config
+        } catch { message = error.localizedDescription }
+    }
+
+    func finishOnboarding() async { _ = await changeArchive { $0.onboardingCompleted = true } }
+    func updateSettings(_ settings: GameSettings) async {
+        // The view applies feedback immediately; the archive remains the confirmed source of truth.
+        _ = await changeArchive { $0.settings = settings }
+    }
+    func updateSetting(_ key: SettingKey, enabled: Bool) async {
+        _ = await changeArchive { archive in
+            switch key {
+            case .soundEffects: archive.settings.soundEffects = enabled
+            case .music: archive.settings.music = enabled
+            case .haptics: archive.settings.haptics = enabled
+            }
+        }
+    }
+    enum SettingKey: Sendable { case soundEffects, music, haptics }
+    func savePracticeConfiguration(_ configuration: PracticeConfiguration) async {
+        var clamped = configuration
+        clamped.clamp()
+        let config = clamped
+        _ = await changeArchive { $0.practiceConfigurations[config.rule.rawValue] = config }
+    }
+    func setHistoryRule(_ rule: MemoryRule) async { _ = await changeArchive { $0.lastHistoryRule = rule } }
+    func markDistrictPresented(_ id: String) async { _ = await changeArchive { $0.districtPresentations.insert(id) } }
+    func markFinalePresented() async { _ = await changeArchive { $0.finalePresented = true } }
+    func acknowledgeResult() async { _ = await changeArchive { $0.pendingResultPresentation = nil } }
+
+    func leaveSession(resetPracticeStreak: Bool = true) async {
+        guard !isNavigating else { return }
+        isNavigating = true
+        defer { isNavigating = false }
+        session?.cancel()
+        await flushWrites()
+        let success = await changeArchive { archive in
+            archive.activeRoundDraft = nil
+            archive.pendingResultPresentation = nil
+        }
+        if !success {
+            message = "Local storage is unavailable. A previous unfinished round may reappear after restart."
+        }
+        session = nil
+        if resetPracticeStreak { endPracticeSession() }
+        onFeedback?("music_menu")
+    }
+
+    func resetAllData() async {
+        guard !isNavigating else { return }
+        isNavigating = true
+        defer { isNavigating = false }
+        await flushWrites()
+        do {
+            let initial = try await store.reset()
+            generation = UUID()
+            session?.cancel()
+            session = nil
+            adopt(initial)
+            endPracticeSession()
+            message = nil
+            loadError = nil
+            onFeedback?("stop_all")
+        } catch { message = "Your data could not be reset. Please try again." }
+    }
+
+    func sceneBecameInactive() {
+        isActive = false
+        session?.pause(interruption: true)
+        onFeedback?("stop_all")
+    }
+    func sceneBecameActive() {
+        isActive = true
+        if session?.phase != .studying && session?.phase != .recalling && session?.phase != .preparing {
+            onFeedback?("music_menu")
+        }
+    }
+    func restorePracticeSession(_ configuration: PracticeConfiguration, streak: Int) {
+        practiceSessionConfiguration = configuration
+        practiceStreak = max(0, streak)
+    }
+    func setPracticeStreak(_ streak: Int) { practiceStreak = streak }
+    func endPracticeSession() {
+        practiceStreak = 0
+        practiceSessionConfiguration = nil
+    }
+}

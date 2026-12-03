@@ -1,0 +1,1044 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "1.0.0",
+  "coordinateSystem": {
+    "indexBase": 0,
+    "rowOrigin": "bottom",
+    "columnOrder": "leftToRight",
+    "indexFormula": "row * columns + column"
+  },
+  "campaign": {
+    "defaultStability": 3,
+    "starAward": "remainingStability",
+    "stageOrder": [
+      "L01",
+      "L02",
+      "L03",
+      "L04",
+      "L05",
+      "L06",
+      "L07",
+      "L08",
+      "L09",
+      "L10",
+      "L11",
+      "L12",
+      "L13",
+      "L14",
+      "L15",
+      "L16",
+      "L17",
+      "L18",
+      "L19",
+      "L20",
+      "L21",
+      "L22",
+      "L23",
+      "L24",
+      "L25",
+      "L26",
+      "L27",
+      "L28",
+      "L29",
+      "L30"
+    ]
+  },
+  "districts": [
+    {
+      "id": "D01",
+      "title": "Canal Yard",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "levelIDs": [
+        "L01",
+        "L02",
+        "L03",
+        "L04",
+        "L05",
+        "L06"
+      ],
+      "facadeAssetID": "wr_facade_01",
+      "backgroundID": "wr_background_01"
+    },
+    {
+      "id": "D02",
+      "title": "Brick Quarter",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "levelIDs": [
+        "L07",
+        "L08",
+        "L09",
+        "L10",
+        "L11",
+        "L12"
+      ],
+      "facadeAssetID": "wr_facade_02",
+      "backgroundID": "wr_background_02"
+    },
+    {
+      "id": "D03",
+      "title": "Copper Heights",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "levelIDs": [
+        "L13",
+        "L14",
+        "L15",
+        "L16",
+        "L17",
+        "L18"
+      ],
+      "facadeAssetID": "wr_facade_03",
+      "backgroundID": "wr_background_03"
+    },
+    {
+      "id": "D04",
+      "title": "Glass Harbor",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "levelIDs": [
+        "L19",
+        "L20",
+        "L21",
+        "L22",
+        "L23",
+        "L24"
+      ],
+      "facadeAssetID": "wr_facade_04",
+      "backgroundID": "wr_background_04"
+    },
+    {
+      "id": "D05",
+      "title": "Skyline Crown",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "levelIDs": [
+        "L25",
+        "L26",
+        "L27",
+        "L28",
+        "L29",
+        "L30"
+      ],
+      "facadeAssetID": "wr_facade_05",
+      "backgroundID": "wr_background_05"
+    }
+  ],
+  "levels": [
+    {
+      "id": "L01",
+      "title": "First Lights",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "recall",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        11
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Два противоположных угла задают нижний и верхний ориентиры фасада."
+    },
+    {
+      "id": "L02",
+      "title": "Canal Corner",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "recall",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        3,
+        4
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Компактная угловая группа из трёх окон вводит запоминание формы."
+    },
+    {
+      "id": "L03",
+      "title": "Up the Wall",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "sequence",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [],
+      "sequence": [
+        1,
+        10
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Два сигнала в средней колонке учат удерживать порядок снизу вверх."
+    },
+    {
+      "id": "L04",
+      "title": "Bridge Turn",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "sequence",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [],
+      "sequence": [
+        0,
+        5,
+        9
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Маршрут меняет сторону фасада и завершается на отдельном верхнем якоре."
+    },
+    {
+      "id": "L05",
+      "title": "Warm Moorings",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "focus",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        11
+      ],
+      "sequence": [],
+      "distractorCells": [
+        2,
+        9
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Тёплые угловые цели противопоставлены двум холодным углам."
+    },
+    {
+      "id": "L06",
+      "title": "Lantern Gap",
+      "districtID": "D01",
+      "difficultyBand": 1,
+      "rule": "focus",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        3,
+        4,
+        10
+      ],
+      "sequence": [],
+      "distractorCells": [
+        5,
+        7
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Пара соседних целей и верхний якорь отделены промежутком с отвлекающим окном."
+    },
+    {
+      "id": "L07",
+      "title": "Brick Steps",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "recall",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        3,
+        4,
+        7
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Две ступени образуют связную асимметричную фигуру."
+    },
+    {
+      "id": "L08",
+      "title": "Open Courtyard",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "recall",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        2,
+        3,
+        5,
+        10
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Две боковые пары окружают пустой центр, а верхняя цель задаёт ориентацию."
+    },
+    {
+      "id": "L09",
+      "title": "Corner Relay",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "sequence",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [],
+      "sequence": [
+        2,
+        9,
+        4
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Путь идёт между дальними углами и возвращается к центральному окну."
+    },
+    {
+      "id": "L10",
+      "title": "Broken Stair",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "sequence",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [],
+      "sequence": [
+        0,
+        4,
+        8,
+        10
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Диагональная лестница заканчивается поворотом в средней колонке."
+    },
+    {
+      "id": "L11",
+      "title": "Copper Signals",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "focus",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        1,
+        4,
+        11
+      ],
+      "sequence": [],
+      "distractorCells": [
+        2,
+        7,
+        9
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Вертикальная пара и отдельный верхний якорь требуют отсеивать близкий отвлекающий сигнал."
+    },
+    {
+      "id": "L12",
+      "title": "Quiet Square",
+      "districtID": "D02",
+      "difficultyBand": 2,
+      "rule": "focus",
+      "grid": {
+        "columns": 3,
+        "rows": 4
+      },
+      "targetCells": [
+        0,
+        1,
+        3,
+        4
+      ],
+      "sequence": [],
+      "distractorCells": [
+        2,
+        7,
+        9
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Тёплый квадрат окружён тремя разнесёнными отвлекающими окнами."
+    },
+    {
+      "id": "L13",
+      "title": "Split Foundations",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        0,
+        1,
+        4,
+        15,
+        19
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Нижняя угловая тройка и верхняя боковая пара образуют два различимых кластера."
+    },
+    {
+      "id": "L14",
+      "title": "Missing Rung",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        1,
+        5,
+        9,
+        11,
+        15,
+        19
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Две вертикальные линии различной длины разделены пустой колонкой."
+    },
+    {
+      "id": "L15",
+      "title": "Return to Base",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [],
+      "sequence": [
+        0,
+        5,
+        0,
+        18
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Первый возврат к уже показанному окну расположен между разными сигналами."
+    },
+    {
+      "id": "L16",
+      "title": "Crosswind Route",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [],
+      "sequence": [
+        3,
+        12,
+        6,
+        12,
+        17
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Повтор бокового якоря отделён переходом через центр фасада."
+    },
+    {
+      "id": "L17",
+      "title": "Warm Passage",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        0,
+        4,
+        5,
+        18
+      ],
+      "sequence": [],
+      "distractorCells": [
+        1,
+        8,
+        14,
+        19
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Угловая тройка и верхний одиночный ориентир окружены близкими отвлекающими окнами."
+    },
+    {
+      "id": "L18",
+      "title": "Signal Islands",
+      "districtID": "D03",
+      "difficultyBand": 3,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        1,
+        2,
+        6,
+        16,
+        17
+      ],
+      "sequence": [],
+      "distractorCells": [
+        0,
+        5,
+        10,
+        18
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Два смещённых островка целей требуют запомнить размер и положение каждой группы."
+    },
+    {
+      "id": "L19",
+      "title": "Offset Arches",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        0,
+        1,
+        4,
+        6,
+        10,
+        14,
+        19
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Семь целей сочетают нижнюю дугу, вертикальную цепочку и верхний угловой якорь."
+    },
+    {
+      "id": "L20",
+      "title": "Harbor Windows",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        0,
+        3,
+        4,
+        7,
+        10,
+        14,
+        17,
+        18
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Парные края нижних этажей переходят в смещённые верхние группы."
+    },
+    {
+      "id": "L21",
+      "title": "Glass Return",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [],
+      "sequence": [
+        16,
+        5,
+        10,
+        5,
+        3
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Маршрут возвращается к внутреннему якорю после диагонального перехода."
+    },
+    {
+      "id": "L22",
+      "title": "Skyline Switch",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [],
+      "sequence": [
+        0,
+        15,
+        6,
+        19,
+        6,
+        12
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Дальние углы чередуются с повторяющимся внутренним узлом."
+    },
+    {
+      "id": "L23",
+      "title": "Clear Channels",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        0,
+        4,
+        8,
+        15,
+        19
+      ],
+      "sequence": [],
+      "distractorCells": [
+        1,
+        5,
+        9,
+        14,
+        18
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Две тёплые вертикальные группы имеют соседние холодные двойники."
+    },
+    {
+      "id": "L24",
+      "title": "Amber Terrace",
+      "districtID": "D04",
+      "difficultyBand": 4,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 5
+      },
+      "targetCells": [
+        1,
+        2,
+        5,
+        10,
+        14,
+        18
+      ],
+      "sequence": [],
+      "distractorCells": [
+        0,
+        6,
+        9,
+        15,
+        19
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Нижняя тройка переходит в верхнюю вертикаль со смещением на одну колонку."
+    },
+    {
+      "id": "L25",
+      "title": "Crown Framework",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [
+        0,
+        1,
+        4,
+        7,
+        11,
+        14,
+        18,
+        21,
+        22
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Девять целей образуют нижнюю опору, ломаную середину и верхнюю пару."
+    },
+    {
+      "id": "L26",
+      "title": "City Constellation",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "recall",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [
+        0,
+        3,
+        4,
+        7,
+        9,
+        10,
+        14,
+        18,
+        20,
+        23
+      ],
+      "sequence": [],
+      "distractorCells": [],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Десять целей объединяют крайние пары и асимметричный центральный рисунок."
+    },
+    {
+      "id": "L27",
+      "title": "High Return",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [],
+      "sequence": [
+        0,
+        21,
+        6,
+        17,
+        6,
+        23
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Два дальних верхних ориентира разделены возвратом к нижнему внутреннему узлу."
+    },
+    {
+      "id": "L28",
+      "title": "Final Circuit",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "sequence",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [],
+      "sequence": [
+        3,
+        16,
+        9,
+        22,
+        9,
+        0,
+        16
+      ],
+      "distractorCells": [],
+      "revealMs": 0,
+      "pulseOnMs": 600,
+      "pulseGapMs": 200,
+      "authorNote": "Семь сигналов содержат два разнесённых повтора и обязательный поворот к нижнему углу."
+    },
+    {
+      "id": "L29",
+      "title": "Golden Bearings",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [
+        0,
+        4,
+        9,
+        10,
+        19,
+        23
+      ],
+      "sequence": [],
+      "distractorCells": [
+        1,
+        5,
+        8,
+        14,
+        18,
+        22
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Шесть тёплых ориентиров образуют две боковые пары и центральную связку."
+    },
+    {
+      "id": "L30",
+      "title": "Crown Beacons",
+      "districtID": "D05",
+      "difficultyBand": 5,
+      "rule": "focus",
+      "grid": {
+        "columns": 4,
+        "rows": 6
+      },
+      "targetCells": [
+        1,
+        2,
+        6,
+        12,
+        16,
+        21,
+        23
+      ],
+      "sequence": [],
+      "distractorCells": [
+        0,
+        5,
+        7,
+        13,
+        17,
+        22
+      ],
+      "revealMs": 4000,
+      "pulseOnMs": 0,
+      "pulseGapMs": 0,
+      "authorNote": "Финальный рисунок совмещает нижнюю тройку, боковую пару и разнесённые верхние маяки."
+    }
+  ],
+  "endless": {
+    "rules": [
+      "recall",
+      "sequence",
+      "focus"
+    ],
+    "unlockAfterLevelID": "L06",
+    "stability": 3,
+    "successfulFloorsPerBand": 6,
+    "maxBand": 5,
+    "bands": [
+      {
+        "difficultyBand": 1,
+        "grid": {
+          "columns": 3,
+          "rows": 4
+        },
+        "recallTargetCount": 3,
+        "sequenceLength": 3,
+        "focusTargetCount": 3,
+        "distractorCount": 2
+      },
+      {
+        "difficultyBand": 2,
+        "grid": {
+          "columns": 3,
+          "rows": 4
+        },
+        "recallTargetCount": 5,
+        "sequenceLength": 4,
+        "focusTargetCount": 4,
+        "distractorCount": 3
+      },
+      {
+        "difficultyBand": 3,
+        "grid": {
+          "columns": 4,
+          "rows": 5
+        },
+        "recallTargetCount": 6,
+        "sequenceLength": 5,
+        "focusTargetCount": 5,
+        "distractorCount": 4
+      },
+      {
+        "difficultyBand": 4,
+        "grid": {
+          "columns": 4,
+          "rows": 5
+        },
+        "recallTargetCount": 8,
+        "sequenceLength": 6,
+        "focusTargetCount": 6,
+        "distractorCount": 5
+      },
+      {
+        "difficultyBand": 5,
+        "grid": {
+          "columns": 4,
+          "rows": 6
+        },
+        "recallTargetCount": 10,
+        "sequenceLength": 7,
+        "focusTargetCount": 7,
+        "distractorCount": 6
+      }
+    ]
+  },
+  "practice": {
+    "gridOptions": [
+      {
+        "columns": 3,
+        "rows": 4
+      },
+      {
+        "columns": 4,
+        "rows": 5
+      },
+      {
+        "columns": 4,
+        "rows": 6
+      }
+    ],
+    "revealDurationsMs": [
+      3000,
+      4000,
+      6000,
+      8000
+    ],
+    "sequenceTempos": [
+      {
+        "id": "slow",
+        "title": "Slow",
+        "pulseOnMs": 900,
+        "pulseGapMs": 300
+      },
+      {
+        "id": "normal",
+        "title": "Normal",
+        "pulseOnMs": 600,
+        "pulseGapMs": 200
+      },
+      {
+        "id": "fast",
+        "title": "Fast",
+        "pulseOnMs": 400,
+        "pulseGapMs": 150
+      }
+    ],
+    "recall": {
+      "targetCount": {
+        "min": 1,
+        "maxCap": 16,
+        "reservedCells": 1
+      }
+    },
+    "sequence": {
+      "length": {
+        "min": 2,
+        "maxCap": 12
+      }
+    },
+    "focus": {
+      "targetCount": {
+        "min": 1,
+        "maxCap": 10,
+        "reservedCells": 2
+      },
+      "distractorCount": {
+        "min": 1,
+        "maxCap": 8,
+        "reserveTargetCount": true
+      }
+    }
+  }
+}

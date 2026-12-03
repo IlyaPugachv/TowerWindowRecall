@@ -1,0 +1,51 @@
+import SwiftUI
+
+struct HowToPlayView: View {
+    @Environment(\.dismiss) private var dismiss
+    var onGuidedPractice: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    Image("wr_tower_emblem")
+                        .resizable().scaledToFit().frame(maxWidth: 230)
+                        .frame(maxWidth: .infinity).accessibilityHidden(true)
+                    instruction("Remember the windows", symbol: "square.grid.3x3.fill",
+                                text: "Watch the gold windows. When they fade, tap the same places. Tap again to remove a mark. Use Clear to start your answer again.")
+                    instruction("Follow the light", symbol: "point.topleft.down.curvedto.point.bottomright.up",
+                                text: "Repeat the windows in the order they light up. A window may appear more than once. Undo removes your last step. Enter every step, then tap Check.")
+                    instruction("Choose the right signals", symbol: "circle.lefthalf.filled",
+                                text: "Remember gold circles. Leave blue diamonds unmarked. Shapes and colors distinguish the signals. Your blue selection outline never tells you whether a window is correct.")
+                    instruction("Keep your tower standing", symbol: "building.2.fill",
+                                text: "You have three chances per campaign level. Every exact match builds one floor and earns stars for the stability you have left. A wrong answer removes one segment. Rebuild starts a new cycle after a collapse. Your completed floors always remain.")
+                    instruction("Take your time", symbol: "hand.tap.fill",
+                                text: "The answer phase has no timer. Nothing is submitted automatically. Pause keeps your answer, but interrupting a pattern means starting its study again. Endless Tower unlocks after Level 6.")
+                    ConstructionPanel {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Guided Study").font(.title2.bold())
+                            Text("Practice at your own pace. Hide the pattern when you are ready, or move through a sequence one signal at a time. Guided attempts are saved separately from standard study.")
+                            ConstructionButton(title: "Open Guided Practice", systemImage: "hand.raised.fill") {
+                                dismiss()
+                                onGuidedPractice()
+                            }
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            .background(Palette.cream)
+            .foregroundStyle(Palette.navy)
+            .navigationTitle("How to Play")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
+        }
+    }
+
+    private func instruction(_ title: String, symbol: String, text: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(title, systemImage: symbol).font(.title3.bold())
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
