@@ -170,6 +170,7 @@ struct FacadeBoard: View {
     var selected: [Int] = []
     var presentation: FacadePresentation = .neutral
     var highlighted: Int? = nil
+    var signalNumber: Int? = nil
     var onTap: ((Int) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     private var isStudy: Bool { presentation == .study || presentation == .original }
@@ -225,7 +226,8 @@ struct FacadeBoard: View {
     private func label(_ index: Int) -> String {
         var text = pattern.grid.coordinate(index)
         if isStudy {
-            if signal(index) { text += ", gold circle" }
+            if signal(index), let signalNumber { text += ", signal \(signalNumber)" }
+            else if signal(index) { text += ", gold circle" }
             else if distractor(index) { text += ", blue diamond, distractor" }
         } else if presentation == .review {
             if selected.contains(index) { text += pattern.targetCells.contains(index) ? ", correct" : ", extra" }
@@ -245,7 +247,10 @@ struct FacadeBoard: View {
             .fill(signal(index) ? Palette.gold : Palette.window)
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(marked ? Palette.sky : Palette.rim, style: StrokeStyle(lineWidth: marked ? 3 : 1.5, dash: missed ? [4, 3] : [])))
             .overlay {
-                if signal(index) { Circle().fill(Palette.navy).frame(width: 12, height: 12) }
+                if signal(index), let signalNumber {
+                    Text("\(signalNumber)").font(.system(size: 24, weight: .black, design: .rounded))
+                        .foregroundStyle(Palette.navy).monospacedDigit()
+                } else if signal(index) { Circle().fill(Palette.navy).frame(width: 12, height: 12) }
                 else if distractor(index) { Rectangle().fill(Palette.blue).frame(width: 15, height: 15).overlay(Rectangle().stroke(Palette.cream, lineWidth: 2)).rotationEffect(.degrees(45)) }
                 else if marked || correct { Image(systemName: "checkmark").font(.system(size: 19, weight: .bold)).foregroundStyle(Palette.cream) }
                 else if extra { Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundStyle(Palette.cream).padding(5).background(Palette.clay, in: RoundedRectangle(cornerRadius: 4)) }
