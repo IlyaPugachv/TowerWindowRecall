@@ -20,7 +20,8 @@ enum YardBackdropMotion {
         CGPoint(x: 0.38, y: 0.34), CGPoint(x: 0.62, y: 0.30),
     ]
 
-    static func install(in layer: CALayer, imageSize: CGSize, district: Int) {
+    static func install(in layer: CALayer, imageSize: CGSize, district: Int) -> [BackdropLoop] {
+        var loops: [BackdropLoop] = []
         let bounds = layer.bounds
         let scale = max(bounds.width / imageSize.width, bounds.height / imageSize.height)
         let size = CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
@@ -31,23 +32,24 @@ enum YardBackdropMotion {
             let light = glow(sky, diameter: image.width * (index.isMultiple(of: 3) ? 0.020 : 0.013))
             light.position = position(point, in: image)
             layer.addSublayer(light)
-            pulse(light, peak: 0.68, duration: 4.6 + Double(index % 4) * 0.7, phase: Double(index) * 0.19)
+            loops.append(pulse(light, peak: 0.68, duration: 4.6 + Double(index % 4) * 0.7, phase: Double(index) * 0.19))
         }
 
         for (index, point) in constructionLights[district - 1].enumerated() {
             let light = glow(amber, diameter: image.width * (index == 0 ? 0.067 : 0.048))
             light.position = position(point, in: image)
             layer.addSublayer(light)
-            pulse(light, peak: index == 0 ? 0.88 : 0.69,
-                  duration: 3.2 + Double(index) * 0.7, phase: Double(index) * 0.21)
+            loops.append(pulse(light, peak: index == 0 ? 0.88 : 0.69,
+                               duration: 3.2 + Double(index) * 0.7, phase: Double(index) * 0.21))
         }
 
         switch district {
-        case 1: installReflections(in: layer, image: image, from: 0.88)
-        case 2: installReflections(in: layer, image: image, from: 0.92)
-        case 4: installReflections(in: layer, image: image, from: 0.90)
+        case 1: loops += installReflections(in: layer, image: image, from: 0.88)
+        case 2: loops += installReflections(in: layer, image: image, from: 0.92)
+        case 4: loops += installReflections(in: layer, image: image, from: 0.90)
         default: break
         }
+        return loops
     }
 
     private static func position(_ point: CGPoint, in image: CGRect) -> CGPoint {
@@ -66,23 +68,22 @@ enum YardBackdropMotion {
         return glow
     }
 
-    private static func pulse(_ layer: CALayer, peak: Float, duration: CFTimeInterval, phase: Double) {
+    private static func pulse(_ layer: CALayer, peak: Float, duration: CFTimeInterval, phase: Double) -> BackdropLoop {
         let animation = CAKeyframeAnimation(keyPath: "opacity")
         animation.values = [0, peak, peak * 0.28, 0]
         animation.keyTimes = [0, 0.29, 0.66, 1]
         animation.timingFunctions = easedSegments
         animation.duration = duration
-        animation.repeatCount = .infinity
         animation.timeOffset = duration * phase.truncatingRemainder(dividingBy: 1)
-        layer.add(animation, forKey: "lightPulse")
+        return BackdropLoop(layer: layer, key: "lightPulse", animation: animation)
     }
 
     private static var easedSegments: [CAMediaTimingFunction] {
         Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: 3)
     }
 
-    private static func installReflections(in layer: CALayer, image: CGRect, from waterline: CGFloat) {
-        for index in 0..<12 {
+    private static func installReflections(in layer: CALayer, image: CGRect, from waterline: CGFloat) -> [BackdropLoop] {
+        (0..<12).map { index in
             let depth = CGFloat(index) / 11
             let x = 0.50 + sin(CGFloat(index) * 2.4) * (0.25 + 0.12 * depth)
             let y = waterline + (0.985 - waterline) * depth
@@ -112,9 +113,8 @@ enum YardBackdropMotion {
             fade.duration = loop.duration
             drift.duration = loop.duration
             loop.animations = [fade, drift]
-            loop.repeatCount = .infinity
             loop.timeOffset = loop.duration * (Double(index) * 0.37).truncatingRemainder(dividingBy: 1)
-            reflection.add(loop, forKey: "waterReflection")
+            return BackdropLoop(layer: reflection, key: "waterReflection", animation: loop)
         }
     }
 }

@@ -391,12 +391,12 @@ final class CoreVerificationSuite {
         await test("settings / defaults, independent mutations and complete reset") {
             let url = archiveURL("settings"); let store = ProgressStore(fileURL: url)
             let initial = try await store.load()
-            try require(initial.settings.soundEffects && !initial.settings.music && initial.settings.haptics, "Defaults")
-            async let a = store.update { $0.settings.music = true }
+            try require(initial.settings.soundEffects && initial.settings.music && initial.settings.haptics && initial.settings.rivetHints, "Defaults")
+            async let a = store.update { $0.settings.music = false }
             async let b = store.update { $0.settings.soundEffects = false }
             _ = try await (a, b)
             var saved = try await ProgressStore(fileURL: url).load()
-            try require(saved.settings.music && !saved.settings.soundEffects && saved.settings.haptics, "Concurrent independent setting updates merge")
+            try require(!saved.settings.music && !saved.settings.soundEffects && saved.settings.haptics && saved.settings.rivetHints, "Concurrent independent setting updates merge")
             _ = try await store.update { $0.onboardingCompleted = true; $0.districtPresentations.insert("D01"); $0.finalePresented = true }
             saved = try await store.reset()
             try require(!saved.onboardingCompleted && saved.districtPresentations.isEmpty && !saved.finalePresented && saved.settings == GameSettings() && saved.attempts.isEmpty, "One complete reset")

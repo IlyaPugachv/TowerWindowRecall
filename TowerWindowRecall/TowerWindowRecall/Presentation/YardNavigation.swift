@@ -7,7 +7,10 @@ struct YardBackBar: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            Button(action: onBack) {
+            Button {
+                AudioFeedback.shared.buttonTap()
+                onBack()
+            } label: {
                 Image(systemName: "chevron.backward")
                     .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(Color.white)

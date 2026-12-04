@@ -205,7 +205,7 @@ struct OnboardingView: View {
         let isLastPage = page == lessons.count - 1
         let title = isLastPage ? (replay ? "Done" : "Start Building") : "Next"
         return ConstructionButton(title, systemImage: isLastPage && !replay ? "building.2.fill" : nil,
-                                  sound: false, usesGoldArtwork: true) {
+                                  sound: false, haptic: false, usesGoldArtwork: true) {
             if isLastPage { finish() } else { changePage(page + 1) }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -250,14 +250,14 @@ struct OnboardingView: View {
     private func changePage(_ next: Int) {
         guard !finished, scenePhase == .active, lessons.indices.contains(next), next != page else { return }
         pageDirection = next > page ? 1 : -1
-        AudioFeedback.shared.play(.uiTap)
+        AudioFeedback.shared.buttonTap()
         withAnimation(reduceMotion ? .linear(duration: 0.12) : .easeInOut(duration: 0.32)) { page = next }
     }
 
     private func finish() {
         guard !finished else { return }
         finished = true
-        AudioFeedback.shared.play(.uiTap)
+        AudioFeedback.shared.buttonTap()
         if replay { onComplete(); return }
         app.finishRivetStep(.welcome)
         Task {

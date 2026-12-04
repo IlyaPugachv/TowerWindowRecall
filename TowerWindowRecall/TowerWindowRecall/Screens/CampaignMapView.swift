@@ -7,6 +7,7 @@ struct CampaignMapView: View {
     @State private var scrollPosition: String?
     @State private var selectedLevel: LevelDefinition?
     @State private var districtSummary: DistrictDefinition?
+    @State private var sheetAlert: YardAlert?
     @State private var starting = false
     @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -48,8 +49,16 @@ struct CampaignMapView: View {
         .onChange(of: app.session == nil) { _, isMenu in
             if isMenu { presentUnseenDistrict() }
         }
-        .sheet(item: $selectedLevel) { level in levelDetails(level) }
-        .sheet(item: $districtSummary) { district in districtReward(district) }
+        .sheet(item: $selectedLevel, onDismiss: { sheetAlert = nil }) { level in
+            levelDetails(level)
+                .yardAlertHost($sheetAlert)
+                .interactiveDismissDisabled(sheetAlert != nil || starting)
+        }
+        .sheet(item: $districtSummary, onDismiss: { sheetAlert = nil }) { district in
+            districtReward(district)
+                .yardAlertHost($sheetAlert)
+                .interactiveDismissDisabled(sheetAlert != nil || starting)
+        }
     }
 
     private func districtSection(_ district: DistrictDefinition) -> some View {
@@ -93,7 +102,7 @@ struct CampaignMapView: View {
         let current = level.id == app.archive.currentLevelID && app.archive.floors < 30
         let status = build?.status == .active ? "In progress" : build?.status == .collapsed ? "Rebuild" : stars > 0 ? "Completed" : unlocked ? "Available" : "Locked"
         return Button {
-            AudioFeedback.shared.play(.uiTap)
+            AudioFeedback.shared.buttonTap()
             if unlocked {
                 selectedLevel = level
             } else {
@@ -150,7 +159,9 @@ struct CampaignMapView: View {
 
     private func levelDetails(_ level: LevelDefinition) -> some View {
         let build = app.archive.activeCampaignBuilds[level.id]
-        let label = build?.status == .collapsed ? "Rebuild" : build?.status == .active ? "Resume" : app.archive.bestStars(for: level.id) > 0 ? "Replay" : "Play"
+        let draft = app.resumableDraft
+        let hasSavedRound = draft?.mode == .campaign && draft?.levelID == level.id
+        let label = hasSavedRound ? "Resume" : build?.status == .collapsed ? "Rebuild" : build?.status == .active ? "Resume" : app.archive.bestStars(for: level.id) > 0 ? "Replay" : "Play"
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("LEVEL \(level.number)").font(.yardBody(.caption)).fontWeight(.bold).tracking(1)
@@ -161,16 +172,10 @@ struct CampaignMapView: View {
                 if build?.status == .active { StabilityMeter(value: build?.stability ?? 3) }
                 StarsView(count: app.archive.bestStars(for: level.id))
                 ConstructionButton(title: label, systemImage: "play.fill") {
-                    guard !starting else { return }
-                    starting = true
-                    Task {
-                        await app.startCampaign(level.id, newCycle: build?.status == .collapsed || build?.status == .completed)
-                        starting = false
-                        if app.session != nil { selectedLevel = nil }
-                    }
+                    startLevel(level.id, newCycle: build?.status == .collapsed || build?.status == .completed)
                 }.disabled(starting)
                 if let message = app.message { Text(message).font(.yardBody(.footnote)) }
-                Button("Close") { selectedLevel = nil }.frame(maxWidth: .infinity, minHeight: 44)
+                Button("Close") { AudioFeedback.shared.buttonTap(); selectedLevel = nil }.frame(maxWidth: .infinity, minHeight: 44)
             }
             .padding(18).frame(maxWidth: 560, alignment: .leading)
             .arcadePanel()
@@ -192,11 +197,12 @@ struct CampaignMapView: View {
                 Text(district.title).font(.yardDisplay(.title2))
                 Text("Six new floors. A new horizon.")
                 ConstructionButton(title: "Continue", systemImage: "arrow.right") {
-                    districtSummary = nil
                     let nextID = String(format: "L%02d", district.number * 6 + 1)
-                    Task { await app.markDistrictPresented(district.id); await app.startCampaign(nextID) }
-                }
+                    startLevel(nextID)
+                }.disabled(starting)
+                if let message = app.message { Text(message).font(.yardBody(.footnote)) }
                 Button("Close") {
+                    AudioFeedback.shared.buttonTap()
                     districtSummary = nil
                     Task { await app.markDistrictPresented(district.id) }
                 }.frame(maxWidth: .infinity, minHeight: 44)
@@ -209,6 +215,30 @@ struct CampaignMapView: View {
         .presentationBackground(Palette.night)
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .onDisappear { Task { await app.markDistrictPresented(district.id) } }
+    }
+
+    private func startLevel(_ levelID: String, newCycle: Bool = false) {
+        guard !starting else { return }
+        if let draft = app.resumableDraft, draft.mode == .campaign, draft.levelID == levelID {
+            app.resumeSavedRound()
+            if app.session != nil {
+                selectedLevel = nil
+                districtSummary = nil
+            }
+            return
+        }
+        PresentYardAlertAction(alert: $sheetAlert).confirmReplacingRound(app.resumableDraft) {
+            guard !starting else { return }
+            starting = true
+            Task {
+                await app.startCampaign(levelID, newCycle: newCycle)
+                starting = false
+                if app.session != nil {
+                    selectedLevel = nil
+                    districtSummary = nil
+                }
+            }
+        }
     }
 
     private func presentUnseenDistrict() {

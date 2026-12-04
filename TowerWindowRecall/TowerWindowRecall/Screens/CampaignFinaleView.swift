@@ -5,6 +5,7 @@ struct CampaignFinaleView: View {
     var onNavigate: (AppRoute) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.presentYardAlert) private var presentYardAlert
     @State private var roofPlaced = false
     @State private var beaconLit = false
     @State private var finaleTask: Task<Void, Never>?
@@ -28,7 +29,7 @@ struct CampaignFinaleView: View {
                     }
                 }
                 ZStack(alignment: .top) {
-                    TowerIllustration(floors: app.archive.floors, district: 5, completed: roofPlaced)
+                    TowerIllustration(floors: app.archive.floors, completed: roofPlaced)
                         .frame(height: 306)
                     if beaconLit {
                         Image(systemName: "sparkle").font(.system(size: 38)).foregroundStyle(Palette.gold)
@@ -53,14 +54,28 @@ struct CampaignFinaleView: View {
                     guard !starting else { return }
                     if app.archive.stars == 90 { onNavigate(.map) }
                     else if let id = app.archive.improvementLevelID {
-                        starting = true
-                        Task { await app.startCampaign(id, newCycle: true); starting = false }
+                        if let draft = app.resumableDraft, draft.mode == .campaign, draft.levelID == id {
+                            app.resumeSavedRound()
+                        } else {
+                            presentYardAlert.confirmReplacingRound(app.resumableDraft) {
+                                guard !starting else { return }
+                                starting = true
+                                Task { await app.startCampaign(id, newCycle: true); starting = false }
+                            }
+                        }
                     }
                 }.disabled(starting)
                 ConstructionButton(title: "Endless Tower", systemImage: "arrow.up", secondary: true) {
                     guard !starting else { return }
-                    starting = true
-                    Task { await app.startEndless(); starting = false }
+                    if app.resumableDraft?.mode == .endless {
+                        app.resumeSavedRound()
+                    } else {
+                        presentYardAlert.confirmReplacingRound(app.resumableDraft) {
+                            guard !starting else { return }
+                            starting = true
+                            Task { await app.startEndless(); starting = false }
+                        }
+                    }
                 }.disabled(starting)
                 ConstructionButton(title: "Home", systemImage: "house.fill", secondary: true) { onNavigate(.home) }
             }.font(.yardBody(.body)).padding(24).frame(maxWidth: 450).frame(maxWidth: .infinity)

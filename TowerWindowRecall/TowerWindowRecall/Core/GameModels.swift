@@ -146,6 +146,17 @@ struct GameSettings: Codable, Equatable, Sendable {
     var soundEffects = true
     var music = true
     var haptics = true
+    var rivetHints = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        soundEffects = try values.decode(Bool.self, forKey: .soundEffects)
+        music = try values.decode(Bool.self, forKey: .music)
+        haptics = try values.decode(Bool.self, forKey: .haptics)
+        rivetHints = try values.decodeIfPresent(Bool.self, forKey: .rivetHints) ?? true
+    }
 }
 
 enum BuildStatus: String, Codable, Sendable { case active, completed, collapsed }

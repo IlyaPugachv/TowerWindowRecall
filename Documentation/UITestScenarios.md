@@ -34,9 +34,9 @@ Run the named methods individually or in the stated order, without parallel test
 | Endless | Home `Endless Tower`; result `Continue` / `New Run`; pause `Home`; Home `Resume Run` / `Start New Run` | Recall→Sequence→Focus despite misses; third miss collapses; run survives Home; explicit replacement stores `Stopped` summary |
 | History | `History`; segments `Attempts` / `Runs`; rule segments; native menu button labels `Source, All sources`, `Facade, All facades`, `Study, Standard + Guided`, `Timing, All timings` (menu options use the value alone) | Filter Practice + Focus + 4×6 + Guided + 4 seconds; open saved result; Review is immutable; `Lifetime records` and run summaries |
 | Settings | `Sound Effects`, `Music`, `Haptics`; `About`; `How to Play` | Independent switches persist through relaunch; restore previous values; no reset confirmation is accepted |
-| Draft recovery | Recalling → device Home → activate → `Site Paused` → `Resume`; terminate/relaunch → same | Partial set and ordered Sequence draft restored; no repeat study; no automatic Check |
+| Draft recovery | Recalling → device Home → activate → `Site Paused` → `Resume`; terminate/relaunch → Home → `Resume Round` → Recalling | Cold launch shows Home with no `Site Paused` or Check; explicit continuation restores the partial set or ordered Sequence directly, without repeat study or automatic Check |
 | Study interruption | Guided Study → `Pause` → `Resume` | Neutral Ready with `Pattern interrupted. Start again when ready.` |
-| Lifecycle study interruption | Guided Study → device Home/activate or terminate/relaunch | Direct neutral Ready with `Start`; no penalty, no result, no leaked signals |
+| Lifecycle study interruption | Guided Study → device Home/activate → Ready; terminate/relaunch → Home → `Resume Round` → Ready | Cold launch shows Home with no `Site Paused` or leaked signals; explicit continuation opens neutral Ready with `Start`; no penalty or result |
 
 ## Evidence and limits
 

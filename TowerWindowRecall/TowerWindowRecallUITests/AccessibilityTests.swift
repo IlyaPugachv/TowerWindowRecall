@@ -22,7 +22,7 @@ final class AccessibilityTests: XCTestCase {
     }
 
     func testTallGuidedSequenceWithLargestAccessibilityText() throws {
-        try returnToYard()
+        try app.openTowerYardAfterLaunch()
         let practice = app.buttons["Practice"]
         try revealForLayout(practice)
         assertTouchableFrame(practice, name: "Practice navigation")
@@ -37,8 +37,8 @@ final class AccessibilityTests: XCTestCase {
             XCTFail("Practice navigation did not open the Practice setup screen.")
             throw LayoutError.missing("Practice setup after tapping Practice")
         }
-        try tapElement(app.segmentedControls.buttons["Sequence"], scrolling: true)
-        try tapElement(app.segmentedControls.buttons["4 × 6"], scrolling: true)
+        try tapElement(app.buttons["Sequence"], scrolling: true)
+        try tapElement(app.buttons["4 × 6"], scrolling: true)
         try selectTwelveSteps()
         let guided = app.switches["Guided Study"]
         try reveal(guided)
@@ -52,17 +52,18 @@ final class AccessibilityTests: XCTestCase {
         // Advancing through the real controls also verifies that exactly 12
         // signals were configured. VoiceOver speech is outside this test's scope.
         for step in 0..<12 {
-            let gold = signalElements(containing: ", gold circle")
-            guard gold.firstMatch.waitForExistence(timeout: 10) else {
+            let signal = signalElements(containing: ", signal ")
+            guard signal.firstMatch.waitForExistence(timeout: 10) else {
                 throw LayoutError.missing("Guided signal \(step + 1)")
             }
-            XCTAssertEqual(Set(gold.allElementsBoundByIndex.map(\.label)).count, 1)
+            XCTAssertEqual(Set(signal.allElementsBoundByIndex.map(\.label)).count, 1)
             try tap(step == 11 ? "Start Recall" : "Next Signal")
         }
 
         let check = app.buttons["Check"]
         XCTAssertTrue(check.waitForExistence(timeout: 10))
         XCTAssertFalse(check.isEnabled, "Sequence requires every step before Check.")
+        XCTAssertEqual(signalElements(containing: ", signal ").count, 0)
         XCTAssertEqual(signalElements(containing: ", gold circle").count, 0)
         XCTAssertEqual(signalElements(containing: ", blue diamond").count, 0)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Row ")).count, 24)
@@ -91,23 +92,23 @@ final class AccessibilityTests: XCTestCase {
             try revealForLayout(control)
             assertTouchableFrame(control, name: title)
         }
-        XCTAssertTrue(app.staticTexts["12/12 steps"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["12/12 steps"].firstMatch.exists)
         capture("Accessibility XXXL — lower facade and 12-step answer controls")
 
         try tap("Undo")
         XCTAssertFalse(check.isEnabled)
-        XCTAssertTrue(app.staticTexts["11/12 steps"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["11/12 steps"].firstMatch.exists)
         try tapElement(window(11), scrolling: true)
         XCTAssertTrue(check.isEnabled)
         try tap("Clear")
         XCTAssertFalse(check.isEnabled)
         XCTAssertFalse(app.buttons["Undo"].isEnabled)
         XCTAssertFalse(app.buttons["Clear"].isEnabled)
-        XCTAssertTrue(app.staticTexts["0/12 steps"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["0/12 steps"].firstMatch.exists)
         try tap("Pause", scrolling: true)
         try tap("Home", scrolling: true)
         try confirmLeaveIfNeeded()
-        let yard = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in yardIsInteractive }, object: nil)
+        let yard = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in app.towerYardIsInteractive }, object: nil)
         XCTAssertEqual(XCTWaiter.wait(for: [yard], timeout: 10), .completed)
         try revealForLayout(app.buttons["Campaign"])
         try tap("Campaign")
@@ -116,7 +117,7 @@ final class AccessibilityTests: XCTestCase {
         try revealForLayout(level)
         assertTouchableFrame(level, name: "Campaign level at accessibility size")
         capture("Accessibility XXXL — campaign map")
-        try tapElement(app.navigationBars.buttons.firstMatch)
+        try tapElement(app.buttons["Back"])
     }
 
     private func selectTwelveSteps() throws {
@@ -139,48 +140,6 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertFalse(increment.isEnabled, "The Sequence stepper must stop at 12 steps.")
         let maximumLabel = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Steps: 12")).firstMatch
         XCTAssertTrue(maximumLabel.exists, "Expected the maximum 12-step sequence.")
-    }
-
-    private func returnToYard() throws {
-        let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in
-            yardIsInteractive || ["Skip", "Pause", "Home", "Map", "Back to Map"].contains(where: buttonIsInteractive)
-                || ["Site Paused", "Exact Match", "Sequence Matched", "Build Collapsed", "Try Again"].contains { app.staticTexts[$0].isHittable }
-        }, object: nil)
-        guard XCTWaiter.wait(for: [loaded], timeout: 20) == .completed else {
-            throw LayoutError.missing("Loaded application")
-        }
-        for _ in 0..<8 {
-            if yardIsInteractive { return }
-            if buttonIsInteractive("Pause") {
-                try tap("Pause")
-            } else if buttonIsInteractive("Skip") {
-                try tap("Skip", scrolling: true)
-            } else if app.buttons["Home"].exists {
-                try tap("Home", scrolling: true)
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Back to Map"].exists {
-                try tap("Back to Map", scrolling: true)
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Map"].exists {
-                try tap("Map", scrolling: true)
-            } else if app.navigationBars.buttons.firstMatch.isHittable {
-                try tapElement(app.navigationBars.buttons.firstMatch)
-            } else {
-                throw LayoutError.missing("Route back to Tower Yard")
-            }
-        }
-        throw LayoutError.missing("Tower Yard")
-    }
-
-    private var yardIsInteractive: Bool {
-        let title = app.staticTexts["TOWER YARD"]
-        return title.exists && !buttonIsInteractive("Pause")
-            && (title.isHittable || buttonIsInteractive("Settings") || buttonIsInteractive("Practice"))
-    }
-
-    private func buttonIsInteractive(_ title: String) -> Bool {
-        let button = app.buttons[title]
-        return button.exists && button.isHittable
     }
 
     private func confirmLeaveIfNeeded() throws {

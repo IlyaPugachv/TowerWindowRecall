@@ -26,6 +26,104 @@ private struct RivetPulse: Equatable {
 
 private extension EnvironmentValues {
     @Entry var rivetPulse = RivetPulse.resting
+    @Entry var rivetHintsEnabled = true
+}
+
+/// Rivet shares the round HUD's instruction slot, so a change of advice never covers a window.
+struct RivetRoundCue: View {
+    let session: GameSession
+    @Environment(\.rivetHintsEnabled) private var hintsEnabled
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if hintsEnabled { RivetPortrait(size: 26) }
+            Text(message)
+                .font(.yardBody(.caption))
+                .foregroundStyle(Palette.cream)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .allowsHitTesting(false)
+    }
+
+    private var message: String {
+        let pattern = session.pattern
+        switch session.phase {
+        case .ready, .preparing:
+            if !hintsEnabled { return pattern.rule.instruction }
+            switch pattern.rule {
+            case .recall: return "Scan one floor at a time."
+            case .sequence: return "A window can flash more than once."
+            case .focus: return "Track gold circles. Ignore blue diamonds."
+            }
+        case .studying:
+            if pattern.guided {
+                if pattern.rule != .sequence { return "Tap Hide Pattern when you’re ready." }
+                return session.studyStep + 1 == pattern.signalCount
+                    ? "Last signal. Tap Start Recall when ready."
+                    : "Tap Next Signal at your own pace."
+            }
+            switch pattern.rule {
+            case .recall: return "Remember each golden window."
+            case .sequence: return "Follow the lights in order."
+            case .focus: return "Gold circles count. Ignore blue diamonds."
+            }
+        case .recalling:
+            if pattern.rule == .sequence {
+                return session.sequenceFull ? "Sequence full. Undo to change." : "Tap the windows in the same order."
+            }
+            if hintsEnabled, session.selectedCount == pattern.signalCount { return "Ready? Tap Check to place your answer." }
+            return pattern.rule == .focus ? "Mark only the gold-circle windows." : "Light the windows you remember."
+        default:
+            return "Your answer is being saved."
+        }
+    }
+}
+
+struct RivetResultCue: View {
+    let result: AttemptResult
+    @Environment(\.rivetHintsEnabled) private var hintsEnabled
+
+    var body: some View {
+        if hintsEnabled {
+            HStack(alignment: .center, spacing: 9) {
+                RivetPortrait(size: 32)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Rivet").font(.yardDisplay(.subheadline)).foregroundStyle(Palette.gold)
+                    Text(message).font(.yardBody(.footnote)).foregroundStyle(Palette.cream)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private var message: String {
+        if !result.success {
+            if result.rule == .sequence,
+               let index = zip(result.pattern.sequence, result.answer.sequence).enumerated().first(where: { $0.element.0 != $0.element.1 })?.offset {
+                return "In Review, look at step \(index + 1) to see where the order changed."
+            }
+            if result.extraCells.isEmpty { return "Open Review to find the windows you missed." }
+            return "Compare your marks with the original windows in Review."
+        }
+        switch result.mode {
+        case .campaign:
+            if result.levelID == "L30" { return "Open the skyline to see your completed tower." }
+            return result.starsAwarded < 3 ? "Replay with full stability to earn three stars." : "The next floor is ready on your map."
+        case .daily: return "You can revisit today’s blueprint in History."
+        case .practice: return "Try another pattern with the same settings."
+        case .endless: return "Continue to build from floor \(result.height + 1)."
+        }
+    }
+}
+
+private struct RivetPortrait: View {
+    let size: CGFloat
+    var body: some View {
+        Image(decorative: "wr_rivet")
+            .resizable().scaledToFit().frame(width: size, height: size)
+    }
 }
 
 private struct RivetEmphasis: ViewModifier {
@@ -176,6 +274,7 @@ private struct RivetReporter: View {
 private struct RivetHost: ViewModifier {
     let app: GameAppModel
     @State private var spotlight = RivetSpotlight()
+    @State private var lastHapticStep: RivetStep?
     @Environment(\.isYardAlertPresented) private var isYardAlertPresented
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -185,6 +284,7 @@ private struct RivetHost: ViewModifier {
         let activeTip = scenePhase == .active && !isYardAlertPresented ? spotlight.tip : nil
         let screen = content
             .environment(spotlight)
+            .environment(\.rivetHintsEnabled, app.archive.settings.rivetHints)
             .overlay {
                 if let tip = activeTip {
                     GeometryReader { window in
@@ -197,6 +297,12 @@ private struct RivetHost: ViewModifier {
         // A single clock gives the real control and its cutout the very same scale.
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: activeTip == nil || reduceMotion)) { frame in
             screen.environment(\.rivetPulse, pulse(for: activeTip, at: frame.date))
+        }
+        .onChange(of: spotlight.tip?.owner) { _, owner in
+            guard owner != nil, let tip = spotlight.tip, tip.step != lastHapticStep,
+                  scenePhase == .active, !isYardAlertPresented else { return }
+            lastHapticStep = tip.step
+            AudioFeedback.shared.haptic(.alert)
         }
     }
 
@@ -310,14 +416,20 @@ private struct RivetCard: View {
 
     private var actions: some View {
         HStack(spacing: 12) {
-            Button(action: onSkip) {
+            Button {
+                AudioFeedback.shared.buttonTap()
+                onSkip()
+            } label: {
                 Text("Skip tour")
                     .foregroundStyle(Palette.cream)
                     .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .accessibilityHint("Turns off all remaining Rivet tips")
+            .accessibilityHint("Skips the remaining tour cards")
             Spacer(minLength: 0)
-            Button(action: onContinue) {
+            Button {
+                AudioFeedback.shared.buttonTap()
+                onContinue()
+            } label: {
                 Text("Continue")
                     .padding(.horizontal, 16).frame(minHeight: 44)
                     .contentShape(Rectangle())

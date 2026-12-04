@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct YardAlert {
+    let id = UUID()
     let title: String
     let message: String
     let symbol: String
@@ -10,8 +11,25 @@ struct YardAlert {
     var confirm: @MainActor () -> Void = {}
 }
 
+struct PresentYardAlertAction {
+    var alert: Binding<YardAlert?>? = nil
+
+    @MainActor func callAsFunction(_ next: YardAlert) {
+        guard let alert, alert.wrappedValue == nil else { return }
+        alert.wrappedValue = next
+    }
+
+    @MainActor func confirmReplacingRound(_ draft: RoundDraft?, perform: @escaping @MainActor () -> Void) {
+        guard draft != nil else { perform(); return }
+        self(YardAlert(title: "Replace unfinished round?",
+                       message: "Starting a new round will replace your unfinished one. Completed progress will be kept.",
+                       symbol: "arrow.triangle.2.circlepath", confirmTitle: "Start New Round",
+                       cancelTitle: "Cancel", isDestructive: true, confirm: perform))
+    }
+}
+
 extension EnvironmentValues {
-    @Entry var presentYardAlert: @MainActor (YardAlert) -> Void = { _ in }
+    @Entry var presentYardAlert = PresentYardAlertAction()
     @Entry var isYardAlertPresented = false
 }
 
@@ -29,9 +47,7 @@ private struct YardAlertHost: ViewModifier {
     func body(content: Content) -> some View {
         let isPresented = alert != nil
         content
-            .environment(\.presentYardAlert) { next in
-                if alert == nil { alert = next }
-            }
+            .environment(\.presentYardAlert, PresentYardAlertAction(alert: $alert))
             .environment(\.isYardAlertPresented, isPresented)
             .allowsHitTesting(!isPresented)
             .accessibilityHidden(isPresented)
@@ -45,6 +61,10 @@ private struct YardAlertHost: ViewModifier {
                     }
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isPresented)
+            }
+            .onChange(of: alert?.id) { _, _ in
+                guard scenePhase == .active, let alert else { return }
+                AudioFeedback.shared.haptic(alert.isDestructive ? .warning : .alert)
             }
     }
 
@@ -80,7 +100,10 @@ private struct YardAlertView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape) { onCancel() }
+        .accessibilityAction(.escape) {
+            AudioFeedback.shared.buttonTap(sound: false)
+            onCancel()
+        }
         .onAppear { titleFocused = true }
     }
 
@@ -120,7 +143,10 @@ private struct YardAlertView: View {
     }
 
     private func button(_ title: String, role: ButtonRole?, action: @escaping @MainActor () -> Void) -> some View {
-        Button(role: role, action: action) {
+        Button(role: role) {
+            AudioFeedback.shared.buttonTap()
+            action()
+        } label: {
             Text(title)
                 .font(.yardDisplay(.title3))
                 .multilineTextAlignment(.center)

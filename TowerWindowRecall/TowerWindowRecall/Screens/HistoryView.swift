@@ -13,6 +13,8 @@ struct HistoryView: View {
     @State private var selectedAttempt: AttemptResult?
     @State private var scrollID: UUID?
     @State private var filtersOpen = false
+    @State private var expandedFilter: String?
+    @AccessibilityFocusState private var focusedFilter: String?
     @Namespace private var tabIndicator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -104,7 +106,7 @@ struct HistoryView: View {
         HStack(spacing: 4) {
             ForEach(["attempts", "runs"], id: \.self) { value in
                 Button {
-                    withAnimation(motion) { tab = value }
+                    tabSelection.wrappedValue = value
                 } label: {
                     Label(value.capitalized, systemImage: value == "attempts" ? "square.stack.3d.up.fill" : "flag.checkered")
                         .font(.yardDisplay(.title3))
@@ -128,7 +130,7 @@ struct HistoryView: View {
         .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16))
         .shadow(color: Palette.navy.opacity(0.28), radius: 0, y: 3)
         .accessibilityRepresentation {
-            Picker("History type", selection: $tab.animation(motion)) {
+            Picker("History type", selection: tabSelection) {
                 Text("Attempts").tag("attempts")
                 Text("Runs").tag("runs")
             }.pickerStyle(.segmented)
@@ -137,14 +139,28 @@ struct HistoryView: View {
         .padding(.horizontal, 20)
     }
 
+    private var tabSelection: Binding<String> {
+        Binding(get: { tab }, set: { value in
+            guard tab != value else {
+                AudioFeedback.shared.buttonTap()
+                return
+            }
+            withAnimation(motion) {
+                expandedFilter = nil
+                tab = value
+            }
+            AudioFeedback.shared.choiceChanged()
+        })
+    }
+
     private var selectedRule: Binding<MemoryRule> {
         Binding(get: { rule }, set: { value in
             guard rule != value else { return }
             withAnimation(motion) {
+                expandedFilter = nil
                 rule = value
                 timing = "all"
             }
-            AudioFeedback.shared.play(.uiTap)
             Task { await app.setHistoryRule(value) }
         })
     }
@@ -165,14 +181,18 @@ struct HistoryView: View {
 
     private var filterButton: some View {
         Button {
-            withAnimation(motion) { filtersOpen.toggle() }
+            AudioFeedback.shared.buttonTap()
+            withAnimation(motion) {
+                expandedFilter = nil
+                filtersOpen.toggle()
+            }
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "slider.horizontal.3")
                 Text("Filters")
                 if filterCount > 0 { Text("\(filterCount)").monospacedDigit() }
             }
-            .font(.yardBody(.subheadline))
+            .font(.yardDisplay(.headline))
             .foregroundStyle(filtersOpen || filterCount > 0 ? Palette.sky : Palette.cream)
             .frame(minHeight: 44)
         }
@@ -182,35 +202,33 @@ struct HistoryView: View {
     }
 
     private var filters: some View {
-        ConstructionPanel {
-            VStack(alignment: .leading, spacing: 8) {
-                filterPicker("Source", selection: $source) {
-                    Text("All sources").tag("all")
-                    ForEach(GameMode.allCases) { Text($0.title).tag($0.rawValue) }
+        VStack(spacing: 3) {
+            filterPicker("Source", artwork: "wr_nav_campaign", selection: $source,
+                         options: [.init(id: "all", title: "All sources")] + GameMode.allCases.map { .init(id: $0.rawValue, title: $0.title) })
+            filterPicker("Facade", artwork: "wr_history_facade", selection: $geometry,
+                         options: [.init(id: "all", title: "All facades")] + FacadeSize.all.map { .init(id: $0.id, title: $0.title) })
+            filterPicker("Study", artwork: "wr_game_window_lit", selection: $study,
+                         options: [.init(id: "all", title: "Standard + Guided"), .init(id: "standard", title: "Standard"), .init(id: "guided", title: "Guided")])
+            filterPicker("Timing", artwork: "wr_nav_history", selection: $timing,
+                         options: [.init(id: "all", title: "All timings")] + availableTimings.map { .init(id: $0, title: $0) })
+            if filterCount > 0 {
+                Button("Clear filters") {
+                    AudioFeedback.shared.buttonTap()
+                    clearFilters()
                 }
-                filterPicker("Facade", selection: $geometry) {
-                    Text("All facades").tag("all")
-                    ForEach(FacadeSize.all) { Text($0.title).tag($0.id) }
-                }
-                filterPicker("Study", selection: $study) {
-                    Text("Standard + Guided").tag("all")
-                    Text("Standard").tag("standard")
-                    Text("Guided").tag("guided")
-                }
-                filterPicker("Timing", selection: $timing) {
-                    Text("All timings").tag("all")
-                    ForEach(availableTimings, id: \.self) { Text($0).tag($0) }
-                }
-                if filterCount > 0 {
-                    Button("Clear filters", action: clearFilters)
-                        .font(.yardBody(.headline)).frame(minHeight: 44)
-                }
+                .buttonStyle(.plain)
+                .font(.yardDisplay(.headline))
+                .foregroundStyle(Palette.gold)
+                .frame(minHeight: 44)
             }
         }
+        .padding(8)
+        .arcadePanel()
     }
 
     private func clearFilters() {
         withAnimation(motion) {
+            expandedFilter = nil
             source = "all"
             geometry = "all"
             study = "all"
@@ -218,12 +236,84 @@ struct HistoryView: View {
         }
     }
 
-    private func filterPicker<Options: View>(_ label: String, selection: Binding<String>, @ViewBuilder options: () -> Options) -> some View {
-        HStack {
-            Text(label).font(.yardBody(.subheadline))
-            Spacer()
-            Picker(label, selection: selection, content: options).tint(Palette.sky)
-        }.frame(minHeight: 44)
+    private struct FilterOption: Identifiable {
+        let id: String
+        let title: String
+    }
+
+    private func filterPicker(_ label: String, artwork: String, selection: Binding<String>, options: [FilterOption]) -> some View {
+        let isOpen = expandedFilter == label
+        let current = options.first { $0.id == selection.wrappedValue }?.title ?? selection.wrappedValue
+        return VStack(spacing: 0) {
+            Button {
+                AudioFeedback.shared.buttonTap()
+                withAnimation(motion) { expandedFilter = isOpen ? nil : label }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(decorative: artwork)
+                        .resizable().scaledToFit().frame(width: 30, height: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(label.uppercased())
+                            .font(.yardDisplay(.footnote)).tracking(1)
+                            .foregroundStyle(Palette.sky)
+                        Text(current)
+                            .font(.yardDisplay(.title3))
+                            .foregroundStyle(selection.wrappedValue == "all" ? Palette.cream : Palette.gold)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 13, weight: .heavy))
+                        .foregroundStyle(Palette.gold)
+                        .rotationEffect(.degrees(isOpen ? 180 : 0))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityLabel("\(label), \(current)")
+            .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+            .accessibilityFocused($focusedFilter, equals: label)
+
+            if isOpen {
+                VStack(spacing: 2) {
+                    ForEach(options) { option in
+                        let selected = option.id == selection.wrappedValue
+                        Button {
+                            if selected { AudioFeedback.shared.buttonTap() }
+                            else { AudioFeedback.shared.choiceChanged() }
+                            withAnimation(motion) {
+                                selection.wrappedValue = option.id
+                                expandedFilter = nil
+                            }
+                            focusedFilter = label
+                        } label: {
+                            HStack(spacing: 10) {
+                                Text(option.title)
+                                    .font(.yardBody(.headline))
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Spacer(minLength: 0)
+                                if selected {
+                                    Image(systemName: "checkmark").font(.body.bold())
+                                        .accessibilityHidden(true)
+                                }
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .foregroundStyle(selected ? Palette.navy : Palette.cream)
+                            .background(selected ? Palette.gold : .clear, in: RoundedRectangle(cornerRadius: 7))
+                            .contentShape(Rectangle())
+                        }
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
+                }
+                .padding(.horizontal, 6).padding(.bottom, 6)
+                .transition(.opacity)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .buttonStyle(.plain)
+        .background(Palette.night.opacity(isOpen ? 0.9 : 0.55), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func statistics(for entries: [AttemptResult]) -> some View {
@@ -271,7 +361,7 @@ struct HistoryView: View {
     }
 
     private func attemptRow(_ attempt: AttemptResult) -> some View {
-        Button { AudioFeedback.shared.play(.uiTap); selectedAttempt = attempt } label: {
+        Button { AudioFeedback.shared.buttonTap(); selectedAttempt = attempt } label: {
             ConstructionPanel {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -286,6 +376,7 @@ struct HistoryView: View {
                     Text("\(attempt.pattern.grid.title) · \(attempt.pattern.signalCount) \(attempt.rule == .sequence ? "steps" : "targets") · \(attempt.pattern.timingTitle)").font(.yardBody(.caption))
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
+            .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Open this saved result")
     }
 
@@ -381,11 +472,11 @@ private struct ArchivedAttemptView: View {
             .foregroundStyle(Palette.cream)
             .navigationTitle("Saved Attempt").navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { AudioFeedback.shared.buttonTap(); dismiss() } } }
             .sheet(isPresented: $reviewing) {
                 NavigationStack {
                     WindowReviewView(result: result)
-                        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { reviewing = false } } }
+                        .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { AudioFeedback.shared.buttonTap(); reviewing = false } } }
                 }
             }
         }

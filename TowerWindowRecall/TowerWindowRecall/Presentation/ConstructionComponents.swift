@@ -49,13 +49,17 @@ struct SceneBackground: View {
 struct ConstructionButton: View {
     let title: String
     var systemImage: String? = nil
+    let imageAsset: String?
     var secondary = false
     var sound = true
+    let haptic: Bool
     let rivetStep: RivetStep?
     let usesGoldArtwork: Bool
     let action: () -> Void
-    init(_ title: String, systemImage: String? = nil, secondary: Bool = false, sound: Bool = true,
+    init(_ title: String, systemImage: String? = nil, imageAsset: String? = nil, secondary: Bool = false, sound: Bool = true, haptic: Bool = true,
          rivetStep: RivetStep? = nil, usesGoldArtwork: Bool = false, action: @escaping () -> Void) {
+        self.imageAsset = imageAsset
+        self.haptic = haptic
         self.rivetStep = rivetStep
         self.usesGoldArtwork = usesGoldArtwork
         self.title = title; self.systemImage = systemImage; self.secondary = secondary; self.sound = sound; self.action = action
@@ -64,11 +68,25 @@ struct ConstructionButton: View {
         self.init(title, systemImage: systemImage, secondary: secondary, action: action)
     }
     var body: some View {
-        Button { if sound { AudioFeedback.shared.play(.uiTap) }; action() } label: {
+        Button {
+            if haptic { AudioFeedback.shared.buttonTap(sound: sound) }
+            else if sound { AudioFeedback.shared.play(.uiTap) }
+            action()
+        } label: {
             HStack(spacing: 8) {
-                if let systemImage { Image(systemName: systemImage) }
+                if let imageAsset {
+                    Image(decorative: imageAsset)
+                        .renderingMode(.original)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 28, height: 28)
+                } else if let systemImage {
+                    Image(systemName: systemImage)
+                }
                 Text(title).multilineTextAlignment(.center)
-            }.font(.yardDisplay(.title3)).frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 12)
+            }.font(.yardDisplay(.title3))
+                .padding(.horizontal, 12)
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 48)
                 .contentShape([.interaction, .accessibility], Rectangle())
         }.buttonStyle(ConstructionButtonStyle(secondary: secondary, rivetStep: rivetStep, usesGoldArtwork: usesGoldArtwork))
             .accessibilityLabel(title)
@@ -97,7 +115,7 @@ struct ConstructionButtonStyle: ButtonStyle {
         if usesGoldArtwork {
             StretchableArtwork(asset: "wr_ui_button_gold",
                                xCuts: [0, 66.0 / 720, 654.0 / 720, 1],
-                               yCuts: [0, 0.25, 0.75, 1], edgeWidth: 15, edgeHeight: 10)
+                               yCuts: [11.0 / 192, 0.25, 0.75, 181.0 / 192], edgeWidth: 15, edgeHeight: 10)
         } else {
             gradientFace
         }
@@ -175,44 +193,47 @@ struct StabilityMeter: View {
 }
 struct TowerIllustration: View {
     let floors: Int
-    var district = 1
     var completed = false
     var showCrane = true
     var swayingCrane = false
+
     var body: some View {
         GeometryReader { proxy in
-            let count = max(0, min(30, floors))
-            let headerHeight: CGFloat = completed ? 54 : showCrane ? 76 : 0
-            let floorHeight = max(1, min(32, (proxy.size.height - headerHeight - 68 - CGFloat(max(0, count - 1))) / CGFloat(max(1, count))))
+            let count = min(30, max(0, floors))
+            // A compact skyline represents the upper stories in sections as the tower grows.
+            // Each earned floor adds height while the facade artwork keeps its original proportions.
+            let sections = CGFloat(min(3, count)) + CGFloat(max(0, count - 3)) / 8
+            let visibleSections = Int(ceil(sections))
+            let facadeRatio: CGFloat = 245 / 720
+            let rise: CGFloat = 0.245
+            let bodyRatio = sections == 0 ? 0 : facadeRatio + (sections - 1) * rise
+            let crownRatio: CGFloat = completed ? 0.36 : showCrane ? 0.51 : 0
+            let width = min(162, proxy.size.width / 1.65,
+                            max(1, proxy.size.height - 6) / (crownRatio + bodyRatio + 0.30))
             VStack(spacing: 0) {
-                if completed { Image("wr_roof_beacon").resizable().scaledToFit().frame(height: 54).offset(y: 5) }
-                else if showCrane {
-                    CraneRig(swaying: swayingCrane).frame(width: 260, height: 76)
+                if completed {
+                    Image(decorative: "wr_roof_beacon").resizable().scaledToFit()
+                        .frame(height: width * crownRatio)
+                } else if showCrane {
+                    CraneRig(swaying: swayingCrane)
+                        .frame(width: width * 1.58, height: width * crownRatio)
                 }
-                VStack(spacing: 1) {
-                    ForEach(Array((0..<count).reversed()), id: \.self) { floor in
-                        HStack(spacing: 8) {
-                            if floorHeight >= 2 {
-                                ForEach(0..<3) { _ in
-                                    RoundedRectangle(cornerRadius: min(2, floorHeight * 0.1))
-                                        .fill(floor / 6 == 4 ? Palette.navy.opacity(0.8) : Palette.cream.opacity(0.9))
-                                        .frame(width: 12, height: max(1.5, min(16, floorHeight * 0.52)))
-                                }
-                            }
-                        }.padding(.horizontal, 18).padding(.vertical, 3)
-                            .frame(width: 132, height: floorHeight)
-                            .background([Palette.blue, Palette.clay, Color(red: 0.65, green: 0.45, blue: 0.25), Palette.sky, Palette.cream][min(4, floor / 6)])
-                            .overlay(alignment: .trailing) { Rectangle().fill(Palette.navy.opacity(0.4)).frame(width: 15) }
-                            .overlay(Rectangle().stroke(Palette.navy.opacity(0.2), lineWidth: 1))
-                            .overlay {
-                                if floorHeight >= 16 {
-                                    FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, floor / 6 + 1)))
-                                }
-                            }
+                if visibleSections > 0 {
+                    VStack(spacing: -width * (facadeRatio - rise)) {
+                        ForEach(0..<visibleSections, id: \.self) { _ in
+                            Image(decorative: "wr_loader_floor").resizable()
+                                .frame(width: width, height: width * facadeRatio)
+                        }
                     }
+                    .frame(height: bodyRatio * width, alignment: .top)
+                    .clipped()
                 }
-                Image("wr_foundation_platform").resizable().scaledToFit().frame(width: 225, height: 68).offset(y: -16)
-            }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                Image(decorative: "wr_foundation_platform").resizable().scaledToFit()
+                    .frame(width: width * 1.20, height: width * 0.36)
+                    .padding(.top, -width * 0.06)
+            }
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }.accessibilityElement(children: .ignore).accessibilityLabel("Tower with \(floors) completed floors")
     }
 }
@@ -235,17 +256,15 @@ struct FacadeBoard: View {
             let top: CGFloat = expanded ? 26 : 12
             let bottom: CGFloat = expanded ? 24 : 12
             let axisHeight: CGFloat = typeSize.isAccessibilitySize ? 0 : 14 + gap
-            let widthLimit = (proxy.size.width - side * 2 - 18 - gap - CGFloat(pattern.grid.columns - 1) * gap) / CGFloat(pattern.grid.columns)
+            let widthLimit = (proxy.size.width - side * 2 - CGFloat(pattern.grid.columns - 1) * gap) / CGFloat(pattern.grid.columns)
             let heightLimit = (proxy.size.height - top - bottom - axisHeight - CGFloat(pattern.grid.rows - 1) * gap) / CGFloat(pattern.grid.rows)
-            let cell = max(44, min(expanded ? 100 : 62, min(widthLimit, heightLimit)))
+            let cell = max(expanded ? 44 : 1, min(expanded ? 100 : 62, min(widthLimit, heightLimit)))
             let backing = RoundedRectangle(cornerRadius: 14).fill(Palette.navy)
             let surround = FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, max(1, pattern.difficultyBand))),
                                          edgeWidth: expanded ? 22 : 10, edgeHeight: expanded ? 26 : 6)
             VStack(spacing: gap) {
                 ForEach(Array((0..<pattern.grid.rows).reversed()), id: \.self) { row in
                     HStack(spacing: gap) {
-                        Text("\(row + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12))
-                            .foregroundStyle(Palette.cream.opacity(0.8)).frame(width: 18).accessibilityHidden(true)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
                             let index = row * pattern.grid.columns + column
                             window(index, size: cell).accessibilitySortPriority(Double(pattern.grid.cellCount - index))
@@ -254,7 +273,6 @@ struct FacadeBoard: View {
                 }
                 if !typeSize.isAccessibilitySize {
                     HStack(spacing: gap) {
-                        Color.clear.frame(width: 18, height: 14)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
                             Text("\(column + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12))
                                 .foregroundStyle(Palette.cream.opacity(0.8)).frame(width: cell, height: 14)
@@ -315,8 +333,6 @@ struct FacadeBoard: View {
                         Image(systemName: "diamond.fill").foregroundStyle(Palette.sky)
                     } else if extra {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(Color.white, Palette.clay)
-                    } else if marked || correct || highlightedAnswer {
-                        Image(systemName: "checkmark").foregroundStyle(Palette.navy)
                     } else if missed {
                         Image(systemName: "minus.circle.fill").foregroundStyle(Palette.navy, Palette.gold)
                     }

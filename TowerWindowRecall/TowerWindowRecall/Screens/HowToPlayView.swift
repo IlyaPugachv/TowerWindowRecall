@@ -53,7 +53,7 @@ struct HowToPlayView: View {
                     Text("How to Play").font(.yardDisplay(.title2)).accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.font(.yardBody(.headline))
+                    Button("Done") { AudioFeedback.shared.buttonTap(); dismiss() }.font(.yardBody(.headline))
                 }
             }
             .tint(Palette.sky)

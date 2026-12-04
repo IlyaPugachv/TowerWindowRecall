@@ -1,7 +1,7 @@
 import AVFoundation
 import UIKit
 
-/// Audio is driven by accepted actions, never by view recomputation.
+/// Audio and haptics are driven by accepted actions, never by view recomputation.
 @MainActor
 final class AudioFeedback {
     static let shared = AudioFeedback()
@@ -24,7 +24,14 @@ final class AudioFeedback {
             return pow(10, decibels / 20)
         }
     }
+    enum Haptic { case tap, selection, alert, success, warning, error, settle }
+
     private let playback = AudioPlayback()
+    private lazy var tapFeedback = UIImpactFeedbackGenerator(style: .light)
+    private lazy var alertFeedback = UIImpactFeedbackGenerator(style: .soft)
+    private lazy var settleFeedback = UIImpactFeedbackGenerator(style: .rigid)
+    private lazy var selectionFeedback = UISelectionFeedbackGenerator()
+    private lazy var notificationFeedback = UINotificationFeedbackGenerator()
     private var prepared = false
     private var hapticsEnabled = true
     private var active = true
@@ -46,6 +53,7 @@ final class AudioFeedback {
                     return
                 }
                 self.playback.setActive(self.active && !self.interrupted)
+                self.prepareHaptics()
             }
         }
     }
@@ -56,6 +64,7 @@ final class AudioFeedback {
     }
     func configure(_ settings: GameSettings) {
         hapticsEnabled = settings.haptics
+        prepareHaptics()
         playback.configure(soundEnabled: settings.soundEffects, musicEnabled: settings.music)
     }
     func play(_ event: Event) {
@@ -67,23 +76,69 @@ final class AudioFeedback {
         switch name {
         case "music_recall": playback.setMusicContext(.recall)
         case "music_pause": playback.setMusicContext(.paused)
+        case "haptic_light": haptic(.selection)
+        case "haptic_success": haptic(.success)
+        case "haptic_warning": haptic(.warning)
+        case "haptic_error": haptic(.error)
+        case "haptic_settle": haptic(.settle)
         default:
             let raw = name.replacingOccurrences(of: "wr_sfx_", with: "").replacingOccurrences(of: ".caf", with: "")
             if let event = Event(rawValue: raw) { play(event) }
         }
     }
 
-    func selection() {
-        guard active, !interrupted, hapticsEnabled else { return }
-        UISelectionFeedbackGenerator().selectionChanged()
+    func buttonTap(sound: Bool = true) {
+        haptic(.tap)
+        if sound { play(.uiTap) }
     }
-    func impact(success: Bool) {
+
+    func choiceChanged(sound: Bool = true) {
+        haptic(.selection)
+        if sound { play(.uiTap) }
+    }
+
+    func selection() { haptic(.selection) }
+    func impact(success: Bool) { haptic(success ? .success : .warning) }
+
+    func haptic(_ event: Haptic) {
         guard active, !interrupted, hapticsEnabled else { return }
-        UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .warning)
+        switch event {
+        case .tap:
+            tapFeedback.impactOccurred(intensity: 0.65)
+            tapFeedback.prepare()
+        case .selection:
+            selectionFeedback.selectionChanged()
+            selectionFeedback.prepare()
+        case .alert:
+            alertFeedback.impactOccurred(intensity: 0.85)
+            alertFeedback.prepare()
+        case .settle:
+            settleFeedback.impactOccurred(intensity: 0.8)
+            settleFeedback.prepare()
+        case .success, .warning, .error:
+            let type: UINotificationFeedbackGenerator.FeedbackType
+            switch event {
+            case .success: type = .success
+            case .warning: type = .warning
+            default: type = .error
+            }
+            notificationFeedback.notificationOccurred(type)
+            notificationFeedback.prepare()
+        }
+    }
+
+    private func prepareHaptics() {
+        guard active, !interrupted, hapticsEnabled else { return }
+        tapFeedback.prepare()
+        alertFeedback.prepare()
+        settleFeedback.prepare()
+        selectionFeedback.prepare()
+        notificationFeedback.prepare()
     }
     func setObserving(_ value: Bool) { playback.setMusicContext(value ? .study : .yard) }
     func setActive(_ value: Bool) {
         active = value
+        prepareHaptics()
         playback.setActive(value && !interrupted)
     }
     func stopEffects() { playback.stopEffects() }

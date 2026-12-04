@@ -41,7 +41,12 @@ final class GameAppModel {
         await Task.yield()
         do {
             archive = try await store.load()
-            await restoreSession()
+            session?.cancel()
+            session = nil
+            if archive.onboardingCompleted, let result = archive.pendingResultPresentation {
+                session = GameSession(app: self, result: result)
+            }
+            onFeedback?("music_menu")
         } catch {
             if case ProgressStore.StoreError.newerVersion = error { loadError = error.localizedDescription }
             else { loadError = "Your saved progress could not be loaded." }
@@ -49,26 +54,23 @@ final class GameAppModel {
         loading = false
     }
 
-    private func restoreSession() async {
-        session?.cancel()
-        session = nil
-        defer { onFeedback?(session?.phase == .paused ? "music_pause" : "music_menu") }
-        guard archive.onboardingCompleted else { return }
-        if let result = archive.pendingResultPresentation {
-            session = GameSession(app: self, result: result)
-            practiceSessionConfiguration = session?.practiceConfiguration
-            return
+    var resumableDraft: RoundDraft? {
+        session == nil ? archive.activeRoundDraft : nil
+    }
+
+    func resumeSavedRound() {
+        guard isActive, !isNavigating, let draft = resumableDraft else { return }
+        let restored = GameSession(app: self, draft: draft)
+        switch draft.phase {
+        case .recalling, .paused, .evaluating, .saving, .saveFailed:
+            restored.restoreAnswer()
+        case .ready where draft.mode == .daily:
+            break
+        default:
+            restored.restoreInterruptedStudy()
         }
-        if let draft = archive.activeRoundDraft {
-            let restored = GameSession(app: self, draft: draft)
-            session = restored
-            practiceSessionConfiguration = draft.practiceConfiguration
-            if draft.phase == .recalling || draft.phase == .paused || draft.phase == .evaluating || draft.phase == .saving || draft.phase == .saveFailed {
-                restored.restorePausedAnswer()
-            } else if draft.mode != .daily || draft.phase != .ready {
-                restored.restoreInterruptedStudy()
-            }
-        }
+        session = restored
+        onFeedback?(restored.phase == .recalling ? "music_recall" : "music_menu")
     }
 
     func adopt(_ saved: AppArchive) {
@@ -92,7 +94,7 @@ final class GameAppModel {
     func flushWrites() async { await writeTail?.value }
 
     func shouldPresentRivetStep(_ step: RivetStep) -> Bool {
-        !loading && loadError == nil && !isNavigating
+        !loading && loadError == nil && !isNavigating && archive.settings.rivetHints
             && archive.remainingRivetSteps?.contains(step.rawValue) == true
             && !pendingRivetDismissals.contains(step.rawValue)
     }
@@ -136,7 +138,7 @@ final class GameAppModel {
         }
     }
 
-    func startCampaign(_ levelID: String, newCycle: Bool = false) async {
+    func startCampaign(_ levelID: String, newCycle: Bool = false, acknowledgingDistrict: String? = nil) async {
         guard !isNavigating, let level = catalog?.level(levelID), archive.isUnlocked(levelID) else { return }
         isNavigating = true
         defer { isNavigating = false }
@@ -146,6 +148,7 @@ final class GameAppModel {
             if existing == nil || newCycle {
                 archive.activeCampaignBuilds[levelID] = CampaignBuild(levelID: levelID)
             }
+            if let acknowledgingDistrict { archive.districtPresentations.insert(acknowledgingDistrict) }
             archive.pendingResultPresentation = nil
             archive.activeRoundDraft = nil
         }
@@ -264,10 +267,11 @@ final class GameAppModel {
             case .soundEffects: archive.settings.soundEffects = enabled
             case .music: archive.settings.music = enabled
             case .haptics: archive.settings.haptics = enabled
+            case .rivetHints: archive.settings.rivetHints = enabled
             }
         }
     }
-    enum SettingKey: Sendable { case soundEffects, music, haptics }
+    enum SettingKey: Sendable { case soundEffects, music, haptics, rivetHints }
     func savePracticeConfiguration(_ configuration: PracticeConfiguration) async {
         var clamped = configuration
         clamped.clamp()
@@ -277,7 +281,6 @@ final class GameAppModel {
     func setHistoryRule(_ rule: MemoryRule) async { _ = await changeArchive { $0.lastHistoryRule = rule } }
     func markDistrictPresented(_ id: String) async { _ = await changeArchive { $0.districtPresentations.insert(id) } }
     func markFinalePresented() async { _ = await changeArchive { $0.finalePresented = true } }
-    func acknowledgeResult() async { _ = await changeArchive { $0.pendingResultPresentation = nil } }
 
     func leaveSession(resetPracticeStreak: Bool = true) async {
         guard !isNavigating else { return }

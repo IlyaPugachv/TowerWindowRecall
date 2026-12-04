@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var showHowTo = false
     @State private var showOnboarding = false
     @State private var showAbout = false
+    @State private var showPrivacyPolicy = false
     @State private var resetting = false
     @State private var resetFailed = false
     @Environment(\.presentYardAlert) private var presentYardAlert
@@ -30,6 +31,8 @@ struct SettingsView: View {
                     ConstructionPanel {
                         VStack(alignment: .leading, spacing: 0) {
                             sectionTitle("Learn & explore")
+                            settingSwitch("Rivet Hints", symbol: "bubble.left.fill", selection: binding(\.rivetHints, setting: .rivetHints))
+                            Divider()
                             settingsRow("How to Play", symbol: "questionmark.circle") { showHowTo = true }
                             Divider()
                             settingsRow("Replay Introduction", symbol: "play.rectangle") { showOnboarding = true }
@@ -42,14 +45,15 @@ struct SettingsView: View {
                     ConstructionPanel {
                         VStack(alignment: .leading, spacing: 8) {
                             sectionTitle("Local data")
-                            Text("Your tower, records, settings, and attempt history are saved on this device. No account or internet connection is needed.")
-                            Button(role: .destructive) { confirmReset() } label: {
+                            Text("Your tower, records, settings, and attempt history are saved on this device.")
+                            settingsRow("Privacy Policy", symbol: "hand.raised.fill") { showPrivacyPolicy = true }
+                            Button(role: .destructive) { AudioFeedback.shared.buttonTap(); confirmReset() } label: {
                                 Label("Reset All Data", systemImage: "trash")
                                     .font(.yardBody(.headline)).frame(minHeight: 44)
                             }.disabled(resetting)
                             if resetFailed {
                                 Text("Your data could not be reset. Your saved progress has been kept.").font(.yardBody(.footnote))
-                                Button("Retry") { reset() }.frame(minHeight: 44)
+                                Button("Retry") { AudioFeedback.shared.buttonTap(); reset() }.frame(minHeight: 44)
                             }
                         }
                     }
@@ -62,13 +66,14 @@ struct SettingsView: View {
                 .frame(maxWidth: 480).frame(maxWidth: .infinity)
             }
         }
-        .background { SceneBackground(district: 1, paused: showHowTo || showOnboarding || showAbout) }
+        .background { SceneBackground(district: 1, paused: showHowTo || showOnboarding || showAbout || showPrivacyPolicy) }
         .foregroundStyle(Palette.cream)
         .onAppear { settings = app.archive.settings }
         .sheet(isPresented: $showHowTo) {
             HowToPlayView { openGuidedPractice() }
         }
         .sheet(isPresented: $showAbout) { AboutView() }
+        .sheet(isPresented: $showPrivacyPolicy) { GamePrivacyPolicy() }
         .fullScreenCover(isPresented: $showOnboarding) {
             OnboardingView(app: app, replay: true) { showOnboarding = false }
         }
@@ -92,7 +97,7 @@ struct SettingsView: View {
     }
 
     private func settingsRow(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button { AudioFeedback.shared.play(.uiTap); action() } label: {
+        Button { AudioFeedback.shared.buttonTap(); action() } label: {
             HStack {
                 Label {
                     Text(title).foregroundStyle(Palette.cream)
@@ -111,9 +116,10 @@ struct SettingsView: View {
 
     private func binding(_ keyPath: WritableKeyPath<GameSettings, Bool>, setting: GameAppModel.SettingKey) -> Binding<Bool> {
         Binding(get: { settings[keyPath: keyPath] }, set: { value in
+            guard settings[keyPath: keyPath] != value else { return }
             settings[keyPath: keyPath] = value
             AudioFeedback.shared.configure(settings)
-            AudioFeedback.shared.play(.uiTap)
+            AudioFeedback.shared.choiceChanged()
             Task {
                 await app.updateSetting(setting, enabled: value)
                 if settings[keyPath: keyPath] == value {
@@ -150,6 +156,39 @@ struct SettingsView: View {
         config.guided = true
         app.practiceSetupRule = .recall
         Task { await app.savePracticeConfiguration(config); onNavigate(.practice) }
+    }
+}
+
+private struct GamePrivacyPolicy: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Privacy Policy").font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
+                section("Your game", "Tower Window Recall saves your tower, unfinished rounds, results and settings on this device so you can pick up where you left off. You can play without an account. The game has no ads, analytics or tracking.")
+                section("Daily Blueprint", "When you open the tower yard, the game checks for a saved challenge for today. If it needs a new one, it requests a public puzzle from Lichess. Lichess receives your IP address and connection information when it handles the request. Your answers, scores and game history are never included.")
+                if let url = URL(string: "https://lichess.org/privacy") {
+                    Link("Lichess privacy policy", destination: url)
+                        .font(.yardBody(.headline)).foregroundStyle(Palette.sky)
+                        .frame(minHeight: 44)
+                }
+                section("Delete your game data", "Open Settings and choose Reset All Data to erase your local progress, history, settings and downloaded challenge. For questions about connection information held by Lichess, use the contact details in its privacy policy.")
+                ConstructionButton("Done", secondary: true) { dismiss() }
+            }
+            .font(.yardBody(.body)).lineSpacing(2)
+            .padding(20).arcadePanel()
+            .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
+        }
+        .background { SceneBackground(animated: false) }
+        .foregroundStyle(Palette.cream)
+    }
+
+    private func section(_ title: String, _ body: String) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.yardDisplay(.title2)).accessibilityAddTraits(.isHeader)
+            Text(body)
+        }
     }
 }
 
@@ -201,7 +240,7 @@ struct AboutView: View {
                     Text("About").font(.yardDisplay(.title2)).accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }.font(.yardBody(.headline))
+                    Button("Done") { AudioFeedback.shared.buttonTap(); dismiss() }.font(.yardBody(.headline))
                 }
             }
             .tint(Palette.sky)

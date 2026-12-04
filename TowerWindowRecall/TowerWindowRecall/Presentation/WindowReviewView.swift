@@ -72,7 +72,7 @@ struct WindowReviewView: View {
                         let actual = result.answer.sequence.indices.contains(index) ? result.answer.sequence[index] : nil
                         Button {
                             selectedStep = index
-                            AudioFeedback.shared.play(.uiTap)
+                            AudioFeedback.shared.choiceChanged()
                         } label: {
                             HStack(alignment: .top) {
                                 Image(systemName: actual == expected ? "checkmark.circle.fill" : "xmark.circle.fill")

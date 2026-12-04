@@ -20,7 +20,7 @@ final class VoiceOverTests: XCTestCase {
 
     func testTowerYardAccessibilityAudit() throws {
         try requireVoiceOverInitiallyOff()
-        try returnToYard()
+        try app.openTowerYardAfterLaunch()
         try XCTContext.runActivity(named: "Tower Yard: hit regions, descriptions and traits") { _ in
             try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait]) { issue in
                 print("TWR_AUDIT: \(issue.compactDescription) — \(issue.detailedDescription)\n\(issue.element?.debugDescription ?? "No element")")
@@ -34,7 +34,7 @@ final class VoiceOverTests: XCTestCase {
         try tap("Campaign", scrolling: true)
         let level = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Level ")).firstMatch
         XCTAssertTrue(level.waitForExistence(timeout: 10), "Campaign levels must expose the button trait.")
-        try tapElement(app.navigationBars.buttons.firstMatch)
+        try tapElement(app.buttons["Back"])
     }
 
     func testGuidedSequenceWaitsForVoiceOverAnnouncements() throws {
@@ -42,10 +42,10 @@ final class VoiceOverTests: XCTestCase {
             throw XCTSkip("Programmatic VoiceOver control requires iOS 27 or later.")
         }
         try requireVoiceOverInitiallyOff()
-        try returnToYard()
+        try app.openTowerYardAfterLaunch()
         try tap("Practice", scrolling: true)
-        try tapElement(app.segmentedControls.buttons["Sequence"], scrolling: true)
-        try tapElement(app.segmentedControls.buttons["3 × 4"], scrolling: true)
+        try tapElement(app.buttons["Sequence"], scrolling: true)
+        try tapElement(app.buttons["3 × 4"], scrolling: true)
         try selectThreeSteps()
         let guided = app.switches["Guided Study"]
         try reveal(guided)
@@ -84,14 +84,15 @@ final class VoiceOverTests: XCTestCase {
             try waitFor(control, enabled: false, timeout: 3, description: "Step \(step) announcing")
             try waitForAnnouncementCompletion(control, step: step)
             XCTAssertTrue(voiceOver.isEnabled)
-            let gold = signalElements(containing: ", gold circle")
-            XCTAssertEqual(Set(gold.allElementsBoundByIndex.map(\.label)).count, 1)
+            let signal = signalElements(containing: ", signal ")
+            XCTAssertEqual(Set(signal.allElementsBoundByIndex.map(\.label)).count, 1)
 
             try activateWithVoiceOver(control)
         }
 
         XCTAssertTrue(app.buttons["Check"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["Check"].isEnabled)
+        XCTAssertEqual(signalElements(containing: ", signal ").count, 0)
         XCTAssertEqual(signalElements(containing: ", gold circle").count, 0)
         XCTAssertEqual(signalElements(containing: ", blue diamond").count, 0)
         for row in 1...4 {
@@ -110,7 +111,7 @@ final class VoiceOverTests: XCTestCase {
         try tap("Pause")
         try tap("Home", scrolling: true)
         try confirmLeaveIfNeeded()
-        XCTAssertTrue(waitUntil(timeout: 10) { self.yardIsInteractive })
+        XCTAssertTrue(waitUntil(timeout: 10) { self.app.towerYardIsInteractive })
     }
 
     private func requireVoiceOverInitiallyOff() throws {
@@ -200,43 +201,6 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertFalse(decrement.isEnabled)
         try tapElement(increment, scrolling: true)
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Steps: 3")).firstMatch.exists)
-    }
-
-    private func returnToYard() throws {
-        guard waitUntil(timeout: 20, {
-            self.yardIsInteractive || ["Skip", "Pause", "Home", "Map", "Back to Map"].contains(where: self.buttonIsInteractive)
-                || ["Site Paused", "Exact Match", "Sequence Matched", "Build Collapsed", "Try Again"].contains { self.app.staticTexts[$0].isHittable }
-        }) else { throw VoiceOverError.missing("Loaded application") }
-        for _ in 0..<8 {
-            if yardIsInteractive { return }
-            if buttonIsInteractive("Pause") {
-                try tap("Pause")
-            } else if buttonIsInteractive("Skip") {
-                try tap("Skip", scrolling: true)
-            } else if app.buttons["Home"].exists {
-                try tap("Home", scrolling: true)
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Back to Map"].exists {
-                try tap("Back to Map", scrolling: true)
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Map"].exists {
-                try tap("Map", scrolling: true)
-            } else if app.navigationBars.buttons.firstMatch.isHittable {
-                try tapElement(app.navigationBars.buttons.firstMatch)
-            } else { throw VoiceOverError.missing("Route to Tower Yard") }
-        }
-        throw VoiceOverError.missing("Tower Yard")
-    }
-
-    private var yardIsInteractive: Bool {
-        let title = app.staticTexts["TOWER YARD"]
-        return title.exists && !buttonIsInteractive("Pause")
-            && (title.isHittable || buttonIsInteractive("Settings") || buttonIsInteractive("Practice"))
-    }
-
-    private func buttonIsInteractive(_ title: String) -> Bool {
-        let button = app.buttons[title]
-        return button.exists && button.isHittable
     }
 
     private func confirmLeaveIfNeeded() throws {

@@ -2,6 +2,21 @@ import SwiftUI
 import UIKit
 import QuartzCore
 
+struct BackdropLoop {
+    // An explicit, nonzero start keeps restored loops on the scene clock. Zero means "start now".
+    static let epoch: CFTimeInterval = 1
+    let layer: CALayer
+    let key: String
+    let animation: CAAnimation
+
+    func install(refresh: Bool = false) {
+        guard refresh || layer.animation(forKey: key) == nil else { return }
+        animation.beginTime = Self.epoch
+        animation.repeatCount = .infinity
+        layer.add(animation, forKey: key)
+    }
+}
+
 /// Core Animation moves the cached artwork independently of SwiftUI layout and input.
 struct DistrictBackdrop: UIViewRepresentable {
     let asset: String
@@ -29,21 +44,8 @@ final class DistrictBackdropView: UIView {
     private var yardDistrict: Int?
     private var layoutSize: CGSize = .zero
     private var requestedRate: Float = 0
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        clipsToBounds = true
-        isUserInteractionEnabled = false
-        accessibilityElementsHidden = true
-        scene.speed = 0
-        layer.addSublayer(scene)
-        scene.addSublayer(artwork)
-        scene.addSublayer(dust)
-        artwork.addSublayer(yardLights)
-        artwork.contentsGravity = .resizeAspectFill
-        artwork.masksToBounds = true
-        artwork.minificationFilter = .trilinear
-
+    private var detailLoops: [BackdropLoop] = []
+    private lazy var drift: BackdropLoop = {
         let orbit = CAKeyframeAnimation(keyPath: "position")
         orbit.path = CGPath(ellipseIn: CGRect(x: -horizontalTravel, y: -verticalTravel,
                                                width: horizontalTravel * 2, height: verticalTravel * 2),
@@ -52,8 +54,23 @@ final class DistrictBackdropView: UIView {
         orbit.calculationMode = .paced
         orbit.timingFunction = CAMediaTimingFunction(name: .linear)
         orbit.duration = 32
-        orbit.repeatCount = .infinity
-        artwork.add(orbit, forKey: "districtDrift")
+        return BackdropLoop(layer: artwork, key: "districtDrift", animation: orbit)
+    }()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        scene.speed = 0
+        scene.timeOffset = BackdropLoop.epoch
+        layer.addSublayer(scene)
+        scene.addSublayer(artwork)
+        scene.addSublayer(dust)
+        artwork.addSublayer(yardLights)
+        artwork.contentsGravity = .resizeAspectFill
+        artwork.masksToBounds = true
+        artwork.minificationFilter = .trilinear
 
         for (index, mote) in motes.enumerated() {
             let diameter = CGFloat(3 + 2 * (index % 3))
@@ -83,16 +100,42 @@ final class DistrictBackdropView: UIView {
         updatePlaybackRate()
     }
 
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if window != nil && window !== newWindow { setPlaybackRate(0) }
+        super.willMove(toWindow: newWindow)
+    }
+
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        let center = NotificationCenter.default
+        center.removeObserver(self, name: UIScene.didActivateNotification, object: nil)
+        if let windowScene = window?.windowScene {
+            center.addObserver(self, selector: #selector(sceneDidActivate(_:)),
+                               name: UIScene.didActivateNotification, object: windowScene)
+        }
         updatePlaybackRate()
     }
 
-    private func updatePlaybackRate() {
+    @objc private func sceneDidActivate(_ notification: Notification) {
+        updatePlaybackRate(refresh: true)
+    }
+
+    private func updatePlaybackRate(refresh: Bool = false) {
         let rate = window == nil ? 0 : requestedRate
+        let resuming = scene.speed == 0 && rate > 0
+        setPlaybackRate(rate)
+        if rate > 0 { installLoops(refresh: refresh || resuming) }
+    }
+
+    private func installLoops(refresh: Bool = false) {
+        drift.install(refresh: refresh)
+        detailLoops.forEach { $0.install(refresh: refresh) }
+    }
+
+    private func setPlaybackRate(_ rate: Float) {
         guard scene.speed != rate else { return }
         let parentTime = layer.convertTime(CACurrentMediaTime(), from: nil)
-        let currentPhase = scene.convertTime(parentTime, from: layer)
+        let currentPhase = scene.speed == 0 ? scene.timeOffset : scene.convertTime(parentTime, from: layer)
         // Anchor the new clock to the current frame when freezing or resuming the scene.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -113,12 +156,15 @@ final class DistrictBackdropView: UIView {
         artwork.frame = scene.bounds.insetBy(dx: -(horizontalTravel + 1), dy: -(verticalTravel + 1))
         yardLights.frame = artwork.bounds
         dust.frame = scene.bounds
+        for loop in detailLoops { loop.layer.removeAnimation(forKey: loop.key) }
+        detailLoops.removeAll(keepingCapacity: true)
         yardLights.sublayers?.forEach { $0.removeFromSuperlayer() }
         if let yardDistrict, let artworkSize {
-            YardBackdropMotion.install(in: yardLights, imageSize: artworkSize, district: yardDistrict)
+            detailLoops = YardBackdropMotion.install(in: yardLights, imageSize: artworkSize, district: yardDistrict)
         } else {
             layoutMotes(in: size)
         }
+        installLoops()
         CATransaction.commit()
     }
 
@@ -139,8 +185,7 @@ final class DistrictBackdropView: UIView {
             fade.duration = loop.duration
             loop.animations = [rise, fade]
             loop.timeOffset = loop.duration * (Double(index) * 0.173).truncatingRemainder(dividingBy: 1)
-            loop.repeatCount = .infinity
-            mote.add(loop, forKey: "dustDrift")
+            detailLoops.append(BackdropLoop(layer: mote, key: "dustDrift", animation: loop))
         }
     }
 }

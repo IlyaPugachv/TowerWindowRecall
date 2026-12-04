@@ -5,11 +5,11 @@ struct GameplayView: View {
     let session: GameSession
     let onNavigate: (AppRoute) -> Void
     @State private var showHelp = false
+    @State private var showResultReview = false
     @State private var requestedGuidedPractice = false
-    @State private var lastTapped: Int?
-    @State private var flashTask: Task<Void, Never>?
     @State private var pauseCardEntered = false
     @Environment(\.presentYardAlert) private var presentYardAlert
+    @Environment(\.isYardAlertPresented) private var isYardAlertPresented
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -17,6 +17,12 @@ struct GameplayView: View {
     private var pattern: Pattern { session.pattern }
     private var recalling: Bool { session.phase == .recalling }
     private var studying: Bool { session.phase == .studying }
+    private var showingResult: Bool {
+        session.result != nil && (session.phase == .result || session.phase == .saveFailed)
+    }
+    private var screenMotion: Animation? {
+        reduceMotion || scenePhase != .active ? nil : .easeInOut(duration: 0.20)
+    }
     private var inputCount: Int { session.answer.count(for: pattern.rule) }
     private var rivetStep: RivetStep? {
         guard scenePhase == .active, app.isActive, !app.isNavigating, !showHelp else { return nil }
@@ -45,21 +51,17 @@ struct GameplayView: View {
         ZStack {
             SceneBackground(district: pattern.difficultyBand,
                             animated: !studying && session.phase != .paused,
-                            paused: showHelp || session.result != nil, motionSpeed: 0.35, showsYardMotion: true)
-            if let result = session.result, session.phase == .result || session.phase == .saveFailed {
-                GameResultView(app: app, session: session, result: result, onNavigate: onNavigate)
-            } else {
-                GeometryReader { proxy in
-                    if typeSize > .large || proxy.size.height < minimumLayoutHeight || showsSessionNotice {
-                        accessibleGameLayout
-                    } else { standardGameLayout(size: proxy.size) }
-                }
-                .rivetTour(step: rivetStep, app: app, message: rivetMessage)
-                .opacity(session.phase == .paused ? 0 : 1)
-                .allowsHitTesting(session.phase != .paused)
-                .accessibilityHidden(session.phase == .paused)
-                if session.phase == .paused { pausePanel.transition(.identity) }
+                            paused: showHelp || showResultReview || isYardAlertPresented,
+                            motionSpeed: 0.35, showsYardMotion: true)
+            // Only the round interface is replaced; the harbor keeps its position and animation clock.
+            ZStack {
+                roundContent
+                    .id(ObjectIdentifier(session))
+                    .transition(.opacity)
+                    .allowsHitTesting(app.session === session)
+                    .accessibilityHidden(app.session !== session)
             }
+            .animation(screenMotion, value: ObjectIdentifier(session))
         }
         .font(.yardBody(.body))
         .task(id: session.phase) {
@@ -80,10 +82,48 @@ struct GameplayView: View {
                 showHelp = false
             }
         }
-        .onChange(of: session.phase) { _, phase in
-            if phase != .recalling { flashTask?.cancel(); lastTapped = nil }
+        .onChange(of: ObjectIdentifier(session)) { _, _ in
+            pauseCardEntered = false
+            showHelp = false
+            showResultReview = false
+            requestedGuidedPractice = false
         }
-        .onDisappear { flashTask?.cancel() }
+        .onDisappear {
+            session.cancelResumeCountdown()
+        }
+    }
+
+    private var roundContent: some View {
+        ZStack {
+            if let result = session.result, showingResult {
+                GameResultView(app: app, session: session, result: result, onNavigate: onNavigate,
+                               review: $showResultReview)
+                    .zIndex(1)
+                    .transition(.opacity)
+            } else {
+                ZStack {
+                    if session.phase == .paused {
+                        if let seconds = session.resumeCountdown {
+                            countdownOverlay(seconds: seconds)
+                        } else {
+                            pausePanel.transition(.identity)
+                        }
+                    } else {
+                        GeometryReader { proxy in
+                            if typeSize > .large || proxy.size.height < minimumLayoutHeight || showsSessionNotice {
+                                accessibleGameLayout
+                            } else { standardGameLayout(size: proxy.size) }
+                        }
+                        .rivetTour(step: rivetStep, app: app, message: rivetMessage)
+                    }
+                }
+                .zIndex(0)
+                .transition(.opacity)
+            }
+        }
+        // Ready, study, recall and pause retain their immediate signal and privacy changes.
+        .animation(reduceMotion || scenePhase != .active ? nil : .easeInOut(duration: 0.18),
+                   value: showingResult)
     }
 
     private var accessibleGameLayout: some View {
@@ -134,10 +174,12 @@ struct GameplayView: View {
         FacadeBoard(pattern: pattern,
                     selected: Array(session.answer.selectedCells),
                     presentation: studying ? .study : recalling ? .answer : .neutral,
-                    highlighted: studying ? session.visibleCells.first : lastTapped,
+                    highlighted: studying ? session.visibleCells.first : session.latestTappedCell,
                     signalNumber: studying && pattern.rule == .sequence ? session.studyStep + 1 : nil,
                     expanded: true,
                     onTap: recalling ? { mark($0) } : nil)
+            // Screen crossfades must never fade a timed signal into or out of a window.
+            .transaction { $0.animation = nil }
     }
 
     private var actionDock: some View {
@@ -160,8 +202,7 @@ struct GameplayView: View {
 
     private var controlHint: some View {
         Label {
-            Text(recalling ? "Tap a window to change your answer" : studying ? "Remember the lights and their positions" : "\(pattern.grid.title) facade · \(pattern.signalCount) signals")
-                .font(.yardBody(.caption))
+            Text(controlHintText).font(.yardBody(.caption))
         } icon: {
             Image(systemName: recalling ? "hand.tap.fill" : studying ? "eye.fill" : "square.grid.3x3.fill")
                 .foregroundStyle(Palette.gold)
@@ -171,6 +212,14 @@ struct GameplayView: View {
         .lineLimit(typeSize > .xLarge ? nil : 1)
         .minimumScaleFactor(typeSize > .xLarge ? 1 : 0.8)
         .frame(maxWidth: .infinity)
+    }
+
+    private var controlHintText: String {
+        if recalling { return "Tap again to unmark · Check to submit" }
+        if studying {
+            return pattern.guided ? "Advance when you’re ready" : "Your turn begins when the lights go out"
+        }
+        return "\(pattern.grid.title) facade · \(pattern.signalCount) signals"
     }
 
     private var showsSessionNotice: Bool {
@@ -199,7 +248,7 @@ struct GameplayView: View {
 
     private var header: some View {
         HStack(alignment: .center, spacing: 10) {
-            Button { session.pause(); AudioFeedback.shared.play(.uiTap) } label: {
+            Button { session.pause(); AudioFeedback.shared.buttonTap() } label: {
                 Image(systemName: "pause.fill")
                     .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(Palette.navy)
@@ -254,18 +303,21 @@ struct GameplayView: View {
                             .foregroundStyle(recalling ? Palette.gold : Palette.cream)
                             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                             .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.8)
-                        Text(stageDescription).font(.yardBody(.caption))
-                            .lineLimit(typeSize > .large ? nil : 2)
-                            .fixedSize(horizontal: false, vertical: true)
+                        RivetRoundCue(session: session)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     stageStatus
                 }
-                // Reserve the same track in every phase so the timed board never moves.
-                ProgressView(value: studying && !pattern.guided ? 1 - session.studyProgress : recalling ? min(1, Double(inputCount) / Double(max(1, pattern.signalCount))) : 0)
-                    .tint(studying ? Palette.sky : Palette.gold)
-                    .frame(height: 4)
-                    .accessibilityHidden(true)
+                GeometryReader { track in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.night)
+                        Capsule().fill(studying ? Palette.sky : Palette.gold)
+                            .frame(width: track.size.width * CGFloat(phaseProgress ?? 0))
+                    }
+                }
+                .frame(height: 4)
+                .opacity(phaseProgress == nil ? 0 : 1)
+                .accessibilityHidden(true)
             }
         }
         .foregroundStyle(Palette.cream)
@@ -286,6 +338,7 @@ struct GameplayView: View {
         .padding(.horizontal, 5).padding(.vertical, 4)
         .background(Palette.night.opacity(0.65), in: RoundedRectangle(cornerRadius: 11))
         .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(stageValue) \(stageValueLabel.lowercased())")
     }
 
     private var stageValue: String {
@@ -303,14 +356,12 @@ struct GameplayView: View {
         return studying && !pattern.guided ? "LEFT" : "TARGETS"
     }
 
-    private var stageDescription: String {
-        if studying {
-            return pattern.rule == .focus ? "Gold circles count. Ignore blue diamonds." : pattern.rule == .sequence ? "Remember the order of the lights." : "Remember every golden window."
-        }
-        if recalling {
-            return pattern.rule == .sequence ? (session.sequenceFull ? "Sequence full. Undo to change." : "Repeat the lights in the same order.") : "Light the windows you remember."
-        }
-        return pattern.rule.instruction
+    private var phaseProgress: Double? {
+        let total = Double(max(1, pattern.signalCount))
+        if recalling { return min(1, Double(inputCount) / total) }
+        guard studying else { return nil }
+        if !pattern.guided { return 1 - session.studyProgress }
+        return pattern.rule == .sequence ? min(1, Double(session.studyStep + 1) / total) : nil
     }
     private var stageTitle: String {
         switch session.phase {
@@ -318,7 +369,8 @@ struct GameplayView: View {
         case .preparing: return "Preparing…"
         case .studying: return pattern.guided ? "Guided Study" : "Watch closely"
         case .recalling: return "Your turn"
-        case .saving, .evaluating: return "Saving your answer…"
+        case .evaluating: return "Checking your answer…"
+        case .saving: return "Saving your answer…"
         default: return "Paused"
         }
     }
@@ -357,8 +409,12 @@ struct GameplayView: View {
                 if session.phase == .preparing { app.finishRivetStep(.roundReady) }
             }
         case .studying where pattern.guided:
-            if typeSize.isAccessibilitySize { VStack(spacing: 8) { guidedControls } }
-            else { HStack(spacing: 8) { guidedControls } }
+            if typeSize > .large {
+                VStack(spacing: 8) { guidedControls }
+            } else {
+                HStack(spacing: 8) { guidedControls }
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
         case .recalling:
             HStack(spacing: 8) {
                 if pattern.rule == .sequence {
@@ -369,8 +425,9 @@ struct GameplayView: View {
                     if session.canCheck && session.answer.isEmpty { app.finishRivetStep(.recall) }
                     session.check()
                 }
-                .disabled(pattern.rule == .sequence && inputCount != pattern.signalCount)
+                .disabled(!session.canCheck)
             }
+            .lineLimit(1).minimumScaleFactor(0.75)
         case .studying:
             Label("Watch the windows", systemImage: "eye.fill")
                 .font(.yardDisplay(.title3)).foregroundStyle(Palette.sky)
@@ -392,17 +449,41 @@ struct GameplayView: View {
     }
     private func editButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            VStack(spacing: 2) {
-                Image(systemName: symbol).font(.system(size: 23, weight: .semibold))
-                if !typeSize.isAccessibilitySize { Text(title).font(.yardBody(.caption2).bold()) }
+            ViewThatFits(in: .horizontal) {
+                Label(title, systemImage: symbol).fixedSize(horizontal: true, vertical: false)
+                Text(title)
             }
-            .frame(width: typeSize.isAccessibilitySize ? 56 : 48, height: typeSize.isAccessibilitySize ? 56 : 52)
+            .font(.yardDisplay(.title3))
+            .padding(.horizontal, 8)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 48)
+            .contentShape(Rectangle())
         }
         .buttonStyle(ConstructionButtonStyle(secondary: true, rivetStep: nil))
         .accessibilityLabel(title)
         .accessibilityHint(title == "Undo" ? "Remove the last selected step" : "Remove all selections")
         .disabled(session.answer.isEmpty)
     }
+    private func countdownOverlay(seconds: Int) -> some View {
+        VStack(spacing: 4) {
+            Text("Get ready")
+                .font(.yardBody(.headline))
+                .foregroundStyle(Palette.cream)
+            Text(verbatim: String(seconds))
+                .font(.custom("BarlowCondensed-Bold", size: 72, relativeTo: .largeTitle))
+                .monospacedDigit()
+                .foregroundStyle(Palette.gold)
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: true))
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: seconds)
+        }
+        .padding(.horizontal, 32)
+        .padding(.vertical, 16)
+        .arcadePanel(radius: 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.navy.opacity(0.50).ignoresSafeArea())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Resuming in \(seconds)")
+    }
+
     private var pausePanel: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 670
@@ -423,7 +504,7 @@ struct GameplayView: View {
                         pauseLinks
                         if session.hasUnsubmittedAnswer {
                             Button(role: .destructive) {
-                                AudioFeedback.shared.play(.uiTap)
+                                AudioFeedback.shared.buttonTap()
                                 confirmLeaving()
                             } label: {
                                 Text("Discard Answer")
@@ -495,7 +576,7 @@ struct GameplayView: View {
 
     private func pauseLink(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button {
-            AudioFeedback.shared.play(.uiTap)
+            AudioFeedback.shared.buttonTap()
             action()
         } label: {
             Label(title, systemImage: symbol)
@@ -514,8 +595,10 @@ struct GameplayView: View {
             case .soundEffects: next.soundEffects = enabled
             case .music: next.music = enabled
             case .haptics: next.haptics = enabled
+            case .rivetHints: next.rivetHints = enabled
             }
             AudioFeedback.shared.configure(next)
+            AudioFeedback.shared.choiceChanged()
             Task {
                 await app.updateSetting(setting, enabled: enabled)
                 AudioFeedback.shared.configure(app.archive.settings)
@@ -536,15 +619,6 @@ struct GameplayView: View {
         let count = inputCount
         session.mark(index)
         if count == 0 && inputCount > 0 { app.finishRivetStep(.recall) }
-        if pattern.rule == .sequence, session.answer.sequence.count > count {
-            lastTapped = index
-            flashTask?.cancel()
-            flashTask = Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(90))
-                guard !Task.isCancelled else { return }
-                lastTapped = nil
-            }
-        }
     }
     private func confirmLeaving(forGuidedPractice: Bool = false) {
         presentYardAlert(YardAlert(title: "Leave this round?",

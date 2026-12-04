@@ -8,6 +8,7 @@ struct TowerYardView: View {
     @Environment(\.isYardAlertPresented) private var isYardAlertPresented
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var counterHeight: CGFloat = 34
     @State private var starting = false
 
     private var district: Int { min(5, app.archive.floors / 6 + 1) }
@@ -16,7 +17,8 @@ struct TowerYardView: View {
         return run
     }
     private var primaryTitle: String {
-        app.archive.floors < 30 ? "Continue Building" : app.archive.stars < 90 ? "Improve Stars" : "Explore Tower"
+        if app.resumableDraft != nil { return "Resume Round" }
+        return app.archive.floors < 30 ? "Continue Building" : app.archive.stars < 90 ? "Improve Stars" : "Explore Tower"
     }
 
     private var canShowTour: Bool {
@@ -41,12 +43,19 @@ struct TowerYardView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(-1)
                 dailyBlueprintRow
-                ConstructionButton(primaryTitle, systemImage: "arrow.up.right", rivetStep: .yard) { continueCampaign() }
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .disabled(starting)
+                ConstructionButton(primaryTitle, systemImage: app.resumableDraft == nil ? "arrow.up.right" : "play.fill", rivetStep: .yard) {
+                    if app.resumableDraft != nil {
+                        app.finishRivetStep(.yard)
+                        app.resumeSavedRound()
+                    } else {
+                        continueCampaign()
+                    }
+                }
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .disabled(starting)
                 HStack(spacing: 10) {
-                    ConstructionButton(title: "Campaign", systemImage: "map.fill", secondary: true) { leaveYard(for: .map) }
-                    ConstructionButton(title: "Practice", systemImage: "slider.horizontal.3", secondary: true) { leaveYard(for: .practice) }
+                    ConstructionButton("Campaign", imageAsset: "wr_nav_campaign", secondary: true) { leaveYard(for: .map) }
+                    ConstructionButton("Practice", imageAsset: "wr_nav_practice", secondary: true) { leaveYard(for: .practice) }
                 }.lineLimit(1).minimumScaleFactor(0.7)
                 endlessPanel
             }
@@ -63,14 +72,14 @@ struct TowerYardView: View {
         }
         .foregroundStyle(Palette.cream)
         .rivetTour(step: canShowTour ? .yard : nil, app: app,
-                   message: "Tap \(primaryTitle) to open your campaign. Each new floor starts with a window pattern.")
+                   message: app.resumableDraft != nil ? "Tap Resume Round to pick up where you left off." : "Tap \(primaryTitle) to open your campaign. Each new floor starts with a window pattern.")
     }
 
     private var yardToolbar: some View {
         HStack {
-            iconButton("Settings", symbol: "gearshape.fill") { leaveYard(for: .settings) }
+            iconButton("Settings", asset: "wr_nav_settings") { leaveYard(for: .settings) }
             Spacer()
-            iconButton("History", symbol: "clock.arrow.circlepath") { leaveYard(for: .history) }
+            iconButton("History", asset: "wr_nav_history") { leaveYard(for: .history) }
         }
     }
 
@@ -86,7 +95,7 @@ struct TowerYardView: View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
                 ZStack {
-                    TowerIllustration(floors: app.archive.floors, district: district,
+                    TowerIllustration(floors: app.archive.floors,
                                       completed: app.archive.floors == 30, swayingCrane: dailyFeedVisible)
                         .frame(width: 300, height: max(150, geometry.size.height))
                         .scaleEffect(min(1, geometry.size.height / 150), anchor: .bottom)
@@ -110,13 +119,22 @@ struct TowerYardView: View {
             if completed {
                 dailyRow(subtitle: blueprint.title, action: "Completed", symbol: "checkmark")
             } else {
+                let draft = app.resumableDraft
+                let resume = draft?.daily?.day == blueprint.day && draft?.daily?.sourceID == blueprint.sourceID
                 Button {
                     guard !starting else { return }
+                    AudioFeedback.shared.buttonTap()
                     app.finishRivetStep(.yard)
-                    starting = true
-                    Task { await app.startDaily(blueprint); starting = false }
+                    if resume {
+                        app.resumeSavedRound()
+                    } else {
+                        presentYardAlert.confirmReplacingRound(draft) {
+                            starting = true
+                            Task { await app.startDaily(blueprint); starting = false }
+                        }
+                    }
                 } label: {
-                    dailyRow(subtitle: blueprint.title, action: "Play", symbol: "play.fill")
+                    dailyRow(subtitle: blueprint.title, action: resume ? "Resume" : "Play", symbol: "play.fill")
                 }
                 .buttonStyle(.plain)
                 .disabled(starting)
@@ -125,6 +143,7 @@ struct TowerYardView: View {
             dailyRow(subtitle: "Waiting for the next update", action: nil, symbol: nil)
         } else if app.dailyFeed.state == .unavailable {
             Button {
+                AudioFeedback.shared.buttonTap()
                 Task { await app.dailyFeed.refresh() }
             } label: {
                 dailyRow(subtitle: "Today's plan is unavailable", action: "Retry", symbol: "arrow.clockwise")
@@ -180,13 +199,13 @@ struct TowerYardView: View {
                         return
                     }
                     startEndless(new: false)
-                }.lineLimit(1).minimumScaleFactor(0.7).disabled(starting)
+                }
                 if activeRun != nil {
-                    ConstructionButton("Start New Run") { confirmNewRun() }
-                        .lineLimit(2).minimumScaleFactor(0.7)
-                        .frame(width: 112)
+                    ConstructionButton("Start New Run", systemImage: "arrow.clockwise") { confirmNewRun() }
                 }
             }
+            .lineLimit(1).minimumScaleFactor(0.7)
+            .disabled(starting)
         }
         .padding(12)
         .arcadePanel()
@@ -200,8 +219,11 @@ struct TowerYardView: View {
     }
 
     private func confirmNewRun() {
+        let message = app.resumableDraft == nil
+            ? "Your current run will be recorded as stopped. Your personal records are kept."
+            : "Your unfinished round will be discarded and your current run recorded as stopped. Your personal records are kept."
         presentYardAlert(YardAlert(title: "Start a new run?",
-                                   message: "Your current run will be recorded as stopped. Your personal records are kept.",
+                                   message: message,
                                    symbol: "arrow.clockwise", confirmTitle: "End Current Run and Start New",
                                    cancelTitle: "Cancel", isDestructive: true) {
             startEndless(new: true)
@@ -213,10 +235,13 @@ struct TowerYardView: View {
         return app.archive.endlessUnlocked ? "How high can you remember?" : "Complete Level 6 to unlock"
     }
 
-    private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button { AudioFeedback.shared.play(.uiTap); action() } label: {
-            Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(Palette.sky)
+    private func iconButton(_ title: String, asset: String, action: @escaping () -> Void) -> some View {
+        Button { AudioFeedback.shared.buttonTap(); action() } label: {
+            Image(decorative: asset)
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 32, height: 32)
                 .frame(width: 48, height: 48)
                 .arcadePanel(radius: 13)
                 .contentShape(Rectangle())
@@ -233,9 +258,13 @@ struct TowerYardView: View {
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion || scenePhase != .active ? nil : .easeOut(duration: 0.25), value: value)
-        }.frame(maxWidth: .infinity).padding(.vertical, 7)
-            .arcadePanel(radius: 11)
-            .accessibilityElement(children: .combine)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity)
+        .frame(height: counterHeight)
+        .arcadePanel(radius: 11)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(title) \(value)"))
+        .accessibilityIdentifier("yard.counter." + title.lowercased())
     }
 
     private func leaveYard(for destination: AppRoute) {
@@ -248,15 +277,28 @@ struct TowerYardView: View {
         app.finishRivetStep(.yard)
         if app.archive.stars == 90 { onNavigate(.map); return }
         let levelID = app.archive.floors == 30 ? app.archive.improvementLevelID ?? "L30" : app.archive.currentLevelID
-        starting = true
-        Task { await app.startCampaign(levelID, newCycle: app.archive.floors == 30); starting = false }
+        if let draft = app.resumableDraft, draft.mode == .campaign, draft.levelID == levelID {
+            app.resumeSavedRound()
+        } else {
+            presentYardAlert.confirmReplacingRound(app.resumableDraft) {
+                starting = true
+                Task { await app.startCampaign(levelID, newCycle: app.archive.floors == 30); starting = false }
+            }
+        }
     }
 
     private func startEndless(new: Bool) {
         guard !starting else { return }
         app.finishRivetStep(.yard)
-        starting = true
-        Task { await app.startEndless(newRun: new); starting = false }
+        if !new, app.resumableDraft?.mode == .endless {
+            app.resumeSavedRound()
+        } else {
+            // Start New Run already confirms discarding the current run and round.
+            presentYardAlert.confirmReplacingRound(new ? nil : app.resumableDraft) {
+                starting = true
+                Task { await app.startEndless(newRun: new); starting = false }
+            }
+        }
     }
 }
 

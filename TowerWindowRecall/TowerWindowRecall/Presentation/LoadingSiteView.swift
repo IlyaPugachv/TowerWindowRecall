@@ -72,14 +72,15 @@ struct LoadingSiteView: View {
         let midpoint = size.width / 2
         let availableWidth = max(0, min(360, size.width - layout.sideInset * 2))
         let design = LoaderTowerView.designSize
-        let stageWidth = min(availableWidth, size.height * 0.5 * design.width / design.height)
-        let stageHeight = stageWidth * design.height / design.width
         let fullHeight = size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
         // The illustration's lit quay runs across this height of the full-bleed artwork.
         let stageBottom = fullHeight * 0.805 - geometry.safeAreaInsets.top
         let titleWidth = min(320, min(availableWidth * 0.94, size.height * 0.48))
         let titleHeight = titleWidth * 0.4
-        let gap = min(44, max(14, size.height * 0.052))
+        let gap = min(30, max(12, size.height * 0.035))
+        let stageHeightBudget = max(0, stageBottom - layout.topInset - titleHeight - gap)
+        let stageHeight = min(availableWidth * design.height / design.width, size.height * 0.58, stageHeightBudget)
+        let stageWidth = stageHeight * design.width / design.height
         let titleTop = max(layout.topInset, stageBottom - stageHeight - gap - titleHeight)
 
         return ZStack {

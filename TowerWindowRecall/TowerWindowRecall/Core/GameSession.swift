@@ -10,6 +10,7 @@ final class GameSession {
     private(set) var pattern: Pattern
     private(set) var answer = PlayerAnswer()
     private(set) var phase: RoundPhase = .ready
+    private(set) var resumeCountdown: Int?
     private(set) var result: AttemptResult?
     private(set) var message: String?
     private(set) var visibleCells: Set<Int> = []
@@ -30,12 +31,14 @@ final class GameSession {
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var studyBegan = false
     @ObservationIgnored private var pausedPhase: RoundPhase = .ready
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
     @ObservationIgnored private var requiresFreshPattern = false
     @ObservationIgnored private var announcementObserver: NSObjectProtocol?
     @ObservationIgnored private var voiceOverObserver: NSObjectProtocol?
     @ObservationIgnored private var guidedAnnouncementToken = UUID()
     @ObservationIgnored private var guidedAnnouncementTask: Task<Void, Never>?
     @ObservationIgnored private var saveInFlight = false
+    @ObservationIgnored private var pendingVictoryPresentationID: UUID?
 
     init(app: GameAppModel, mode: GameMode, levelID: String? = nil, pattern: Pattern,
          practiceConfiguration: PracticeConfiguration? = nil, daily: DailyBlueprintInfo? = nil) {
@@ -97,6 +100,18 @@ final class GameSession {
     var districtNumber: Int { pattern.difficultyBand }
     var selectedCount: Int { answer.count(for: pattern.rule) }
 
+    func hasPendingVictoryPresentation(for roundID: UUID) -> Bool {
+        pendingVictoryPresentationID == roundID
+    }
+
+    /// Only a result committed by this live session can claim the victory entrance.
+    func consumeVictoryPresentation(for roundID: UUID) -> Bool {
+        guard phase == .result, let result, result.success,
+              result.roundID == roundID, hasPendingVictoryPresentation(for: roundID) else { return false }
+        pendingVictoryPresentationID = nil
+        return true
+    }
+
     private func emit(_ event: String) {
         guard app.isActive else { return }
         if let onFeedback { onFeedback(event) } else { app.onFeedback?(event) }
@@ -121,6 +136,7 @@ final class GameSession {
         phase = .preparing
         message = nil
         result = nil
+        pendingVictoryPresentationID = nil
         answer = PlayerAnswer()
         roundID = UUID()
         revision = 0
@@ -155,6 +171,7 @@ final class GameSession {
                 guard self.generation == token else { return }
                 self.phase = .ready
                 self.message = "This round could not be started. Try again."
+                self.emit("haptic_error")
             }
         }
     }
@@ -187,18 +204,21 @@ final class GameSession {
             do {
                 while clock.now < end {
                     guard self.generation == token && self.phase == .studying && self.app.isActive else { return }
-                    let elapsed = started.duration(to: clock.now)
+                    let now = clock.now
+                    let elapsed = started.duration(to: now)
                     let milliseconds = Double(elapsed.components.seconds) * 1000 + Double(elapsed.components.attoseconds) / 1e15
                     self.studyProgress = min(1, milliseconds / Double(self.pattern.durationMs))
+                    var wake = min(end, now.advanced(by: .milliseconds(33)))
                     if self.pattern.rule == .sequence {
                         let cycle = self.pattern.pulseOnMs + self.pattern.pulseGapMs
                         let step = min(self.pattern.sequence.count - 1, Int(milliseconds) / cycle)
                         self.studyStep = step
                         let within = Int(milliseconds) % cycle
                         self.visibleCells = within < self.pattern.pulseOnMs ? [self.pattern.sequence[step]] : []
+                        let nextEdge = step * cycle + (within < self.pattern.pulseOnMs ? self.pattern.pulseOnMs : cycle)
+                        wake = min(wake, started.advanced(by: .milliseconds(nextEdge)))
                     }
-                    // A fixed monotonic deadline controls the phase; display updates cannot extend it.
-                    let wake = min(end, clock.now.advanced(by: .milliseconds(8)))
+                    // Refresh the progress bar at 30 Hz, with exact deadlines for signal edges.
                     try await clock.sleep(until: wake)
                 }
                 guard self.generation == token && self.phase == .studying else { return }
@@ -279,12 +299,24 @@ final class GameSession {
             Task { @MainActor [weak self] in
                 guard let self, self.generation == roundGeneration,
                       self.guidedAnnouncementToken == token, self.phase == .studying,
-                      self.studyStep == step, self.guidedAnnouncementInProgress else { return }
+                      self.studyStep == step else { return }
                 if let observer = self.announcementObserver { NotificationCenter.default.removeObserver(observer) }
                 self.announcementObserver = nil
+                self.guidedAnnouncementTask?.cancel()
+                self.guidedAnnouncementTask = nil
                 self.guidedAnnouncementInProgress = false
                 self.guidedAnnouncementNeedsRetry = !succeeded && UIAccessibility.isVoiceOverRunning
             }
+        }
+        // VoiceOver can drop a queued announcement during a focus change without a completion.
+        // Offer replay in that case, while still accepting a slow reader's eventual completion.
+        guidedAnnouncementTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(18)) } catch { return }
+            guard let self, self.guidedAnnouncementToken == token, self.generation == roundGeneration,
+                  self.phase == .studying, self.studyStep == step else { return }
+            self.guidedAnnouncementInProgress = false
+            self.guidedAnnouncementNeedsRetry = UIAccessibility.isVoiceOverRunning
+            self.guidedAnnouncementTask = nil
         }
         announce(announcement, queued: true)
     }
@@ -305,6 +337,7 @@ final class GameSession {
         if pattern.rule == .sequence {
             guard answer.sequence.count < pattern.sequence.count else {
                 message = "Sequence full. Undo to change."
+                emit("haptic_warning")
                 announce(message!)
                 return
             }
@@ -362,7 +395,9 @@ final class GameSession {
     private func saveResult() {
         guard let staged = result, !saveInFlight else { return }
         saveInFlight = true
+        pendingVictoryPresentationID = nil
         phase = .saving
+        let presentationGeneration = generation
         task = Task { [weak self] in
             guard let self else { return }
             defer { self.saveInFlight = false }
@@ -376,6 +411,8 @@ final class GameSession {
                     return
                 }
                 self.result = result
+                self.pendingVictoryPresentationID = result.success && self.generation == presentationGeneration && !Task.isCancelled
+                    ? result.roundID : nil
                 self.phase = .result
                 self.message = nil
                 if self.mode == .practice { self.app.setPracticeStreak(result.streak) }
@@ -384,31 +421,34 @@ final class GameSession {
             } catch {
                 self.phase = .saveFailed
                 self.message = "Result could not be saved."
+                self.emit("haptic_error")
             }
         }
     }
     private func playResultFeedback(_ result: AttemptResult) {
+        guard app.isActive else { return }
         emit("music_menu")
         if result.collapsed {
             emit("wr_sfx_collapse")
-            emit("haptic_warning")
+            emit("haptic_error")
         } else if !result.success {
             if mode != .daily { emit("wr_sfx_stability_crack") }
             emit("haptic_warning")
         } else {
+            emit("haptic_success")
             let buildsFloor = result.firstCompletion || mode == .endless
             feedbackTask?.cancel()
             feedbackTask = Task { [weak self] in
-                guard let self else { return }
+                guard let self, !Task.isCancelled, self.app.isActive, self.phase == .result else { return }
                 if buildsFloor {
                     self.emit("wr_sfx_crane_lift")
                     try? await Task.sleep(for: .milliseconds(430))
-                    guard !Task.isCancelled && self.phase == .result else { return }
+                    guard !Task.isCancelled, self.app.isActive, self.phase == .result else { return }
                     self.emit("wr_sfx_floor_settle")
-                    self.emit("haptic_success")
+                    self.emit("haptic_settle")
                     try? await Task.sleep(for: .milliseconds(200))
-                } else { self.emit("haptic_success") }
-                guard !Task.isCancelled && self.phase == .result else { return }
+                }
+                guard !Task.isCancelled, self.app.isActive, self.phase == .result else { return }
                 if result.completedDistrictID != nil { self.emit("wr_sfx_district_complete") }
                 else if result.newRecord { self.emit("wr_sfx_new_record") }
             }
@@ -416,6 +456,7 @@ final class GameSession {
     }
 
     func pause(interruption: Bool = false) {
+        cancelResumeCountdown()
         guard phase != .result && phase != .saveFailed && phase != .saving && phase != .evaluating else {
             if interruption { feedbackTask?.cancel(); clearAnnouncement() }
             return
@@ -447,19 +488,34 @@ final class GameSession {
         if phase == .paused { announce("Paused. The pattern is hidden.") }
     }
     func resume() {
-        guard phase == .paused && app.isActive else { return }
-        phase = pausedPhase
-        if phase == .recalling && message == "Your unfinished answer is ready. Resume or discard it." {
-            message = nil
+        guard phase == .paused, app.isActive, resumeCountdown == nil else { return }
+        resumeCountdown = 2
+        announce("Resuming in two seconds.")
+        resumeTask = Task { [weak self] in
+            do {
+                try await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled, self.app.isActive, self.phase == .paused else { return }
+                self.resumeCountdown = 1
+                try await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, self.app.isActive, self.phase == .paused else { return }
+                self.resumeCountdown = nil
+                self.resumeTask = nil
+                self.phase = self.pausedPhase
+                self.emit(self.phase == .recalling ? "music_recall" : "music_menu")
+                if self.phase == .recalling { self.announce("Resume your answer. The pattern stays hidden.") }
+            } catch { return }
         }
-        emit(phase == .recalling ? "music_recall" : "music_menu")
-        if phase == .recalling { announce("Resume your answer. The pattern stays hidden.") }
     }
-    func restorePausedAnswer() {
-        pausedPhase = .recalling
-        phase = .paused
-        visibleCells = []; distractorCells = []
-        message = "Your unfinished answer is ready. Resume or discard it."
+
+    func cancelResumeCountdown() {
+        resumeTask?.cancel()
+        resumeTask = nil
+        resumeCountdown = nil
+    }
+    func restoreAnswer() {
+        phase = .recalling
+        visibleCells = []
+        distractorCells = []
     }
     func restoreInterruptedStudy() {
         answer = PlayerAnswer()
@@ -496,6 +552,8 @@ final class GameSession {
         }
     }
     func cancel() {
+        pendingVictoryPresentationID = nil
+        cancelResumeCountdown()
         generation = UUID()
         // A committed-result transaction is allowed to finish; navigation guards prevent leaving Saving.
         if !saveInFlight { task?.cancel() }

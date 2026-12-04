@@ -18,7 +18,7 @@ final class EndlessTests: XCTestCase {
 
     func testSixFloorsAdvanceDifficultyAndKeepRecord() throws {
         executionTimeAllowance = 300
-        try returnToYard()
+        try app.openTowerYardAfterLaunch()
         try startFreshRun()
 
         // content.json: six successful floors per band; Recall → Sequence → Focus.
@@ -41,7 +41,7 @@ final class EndlessTests: XCTestCase {
             try text("Recall")
             let observed = try study(rule: .recall, expectedSignals: 5)
             try assertFacade(columns: 3, rows: 4)
-            try text("Selected 0 · Targets 5")
+            XCTAssertTrue(app.descendants(matching: .any)["0/5 selected"].firstMatch.exists)
             try answer(observed, rule: .recall)
             try text("Height 7 · Streak 7")
             bestHeight = try recordOnResult()
@@ -57,14 +57,14 @@ final class EndlessTests: XCTestCase {
             try tap("Home")
             try text("Leave this round?")
             try tap("Leave")
-            try text("TOWER YARD")
+            try app.waitForTowerYard()
             try text("Height 7 · Stability 3/3")
             try tap("Resume Run")
             XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
             try text("Sequence")
             try tap("Pause")
             try tap("Home")
-            try text("TOWER YARD")
+            try app.waitForTowerYard()
             try text("Height 7 · Stability 3/3")
         }
 
@@ -93,61 +93,8 @@ final class EndlessTests: XCTestCase {
             try text("7 floors")
             try text("Best streak 7 · 7 checks")
             try text("Stopped")
-            try tapElement(app.navigationBars.buttons.firstMatch)
-            try text("TOWER YARD")
-        }
-    }
-
-    private func returnToYard() throws {
-        let deadline = ProcessInfo.processInfo.systemUptime + 20
-        while ProcessInfo.processInfo.systemUptime < deadline {
-            if app.staticTexts["TOWER YARD"].exists || ["Pause", "Home", "Map", "Back to Map", "Skip"].contains(where: buttonIsInteractive) {
-                break
-            }
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        for _ in 0..<8 {
-            // The navigation tree can still contain the yard behind a game overlay.
-            // Resolve the visible game first; existence alone never establishes Home.
-            if buttonIsInteractive("Pause") {
-                try tap("Pause")
-            } else if yardIsInteractive {
-                return
-            } else if app.buttons["Home"].exists {
-                try tap("Home")
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Back to Map"].exists {
-                try tap("Back to Map")
-                try confirmLeaveIfNeeded()
-            } else if app.buttons["Map"].exists {
-                try tap("Map")
-            } else if buttonIsInteractive("Skip") {
-                try tap("Skip")
-            } else if app.navigationBars.buttons.firstMatch.exists && app.navigationBars.buttons.firstMatch.isHittable {
-                try tapElement(app.navigationBars.buttons.firstMatch)
-            } else {
-                print("TWR_ENDLESS_ENTRY_TREE_BEGIN\n" + app.debugDescription + "\nTWR_ENDLESS_ENTRY_TREE_END")
-                throw HarnessFailure.missing("Interactive route to Tower Yard")
-            }
-        }
-        throw HarnessFailure.missing("Interactive Tower Yard")
-    }
-
-    private var yardIsInteractive: Bool {
-        let title = app.staticTexts["TOWER YARD"]
-        return title.exists && title.isHittable && buttonIsInteractive("Practice") && !buttonIsInteractive("Pause")
-    }
-
-    private func buttonIsInteractive(_ title: String) -> Bool {
-        let button = app.buttons[title]
-        return button.exists && button.isHittable
-    }
-
-    private func confirmLeaveIfNeeded() throws {
-        let leave = app.buttons["Leave"]
-        if leave.waitForExistence(timeout: 1) {
-            try text("Leave this round?")
-            try tapElement(leave)
+            try tapElement(app.buttons["Back"])
+            try app.waitForTowerYard()
         }
     }
 
@@ -167,36 +114,35 @@ final class EndlessTests: XCTestCase {
         try tap("Start")
         let deadline = ProcessInfo.processInfo.systemUptime + 9
         let check = app.buttons["Check"]
+        let marker = rule == .sequence ? ", signal " : ", gold circle"
         let signals = app.descendants(matching: .any).matching(
-            NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Row ", ", gold circle")
+            NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Row ", marker)
         )
         var selected = Set<Cell>()
-        var sequence: [Cell] = []
-        var lastSignal: Cell?
+        var sequence: [Int: Cell] = [:]
         var snapshots = 0
         var answerReady = false
 
         // Never use waitForExistence here: its polling interval can miss a 600 ms pulse.
-        // Gold alone is sampled; Focus distractors are public but never added to the answer.
+        // The displayed step number keeps consecutive signals at the same coordinate distinct.
         while ProcessInfo.processInfo.systemUptime < deadline {
             let snapshot = try app.snapshot()
             let allLabels = snapshotLabels(snapshot)
-            let labels = Array(Set(allLabels.filter { $0.hasPrefix("Row ") && $0.contains(", gold circle") }))
-            let visible = try labels.map(cell(from:))
+            let labels = Set(allLabels.filter { $0.hasPrefix("Row ") && $0.contains(marker) })
             snapshots += 1
             if rule == .sequence {
-                if visible.count == 1, let signal = visible.first, signal != lastSignal {
-                    sequence.append(signal)
-                    lastSignal = signal
+                for label in labels {
+                    guard let step = label.components(separatedBy: marker).last.flatMap(Int.init) else { continue }
+                    sequence[step] = try cell(from: label)
                 }
             } else {
-                selected.formUnion(visible)
+                selected.formUnion(try labels.map(cell(from:)))
             }
             if allLabels.contains("Check") { answerReady = true; break }
             Thread.sleep(forTimeInterval: 0.02)
         }
 
-        let observed = rule == .sequence ? sequence : selected.sorted()
+        let observed = rule == .sequence ? (1...expectedSignals).compactMap { sequence[$0] } : selected.sorted()
         guard answerReady, observed.count == expectedSignals else {
             print("TWR_ENDLESS_CAPTURE rule=\(rule.rawValue) snapshots=\(snapshots) expected=\(expectedSignals) observed=\(observed) answerReady=\(answerReady)")
             // An incomplete observation cannot establish an answer/evaluation defect.
@@ -242,7 +188,8 @@ final class EndlessTests: XCTestCase {
     }
 
     private func cell(from label: String) throws -> Cell {
-        let values = numbers(in: label)
+        let position = label.split(separator: ",").prefix(2).joined(separator: ",")
+        let values = numbers(in: position)
         guard values.count == 2 else { throw HarnessFailure.missing("Window coordinates: " + label) }
         return Cell(row: values[0], column: values[1])
     }

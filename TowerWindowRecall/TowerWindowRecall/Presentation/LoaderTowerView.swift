@@ -2,10 +2,10 @@ import SwiftUI
 
 struct LoaderTowerPlayback {
     static let floorCount = 3
-    static let floorDuration: Duration = .milliseconds(730)
+    static let floorDuration: Duration = .milliseconds(830)
     static let constructionDuration = floorDuration * floorCount
-    private static let completedHold: Duration = .milliseconds(345)
-    static let resetDuration: Duration = .milliseconds(345)
+    private static let completedHold: Duration = .milliseconds(390)
+    static let resetDuration: Duration = .milliseconds(390)
     static let resetStart = constructionDuration + completedHold
     private static let cycleDuration = resetStart + resetDuration
 
@@ -45,7 +45,7 @@ struct LoaderTowerPlayback {
 
 /// A looping construction scene driven independently of resource loading.
 struct LoaderTowerView: View {
-    static let designSize = CGSize(width: 320, height: 306)
+    static let designSize = CGSize(width: 320, height: 354)
 
     @Binding var playback: LoaderTowerPlayback
     let animate: Bool
@@ -53,6 +53,8 @@ struct LoaderTowerView: View {
 
     private let anchor = CGPoint(x: 160, y: 61)
     private let floorSize = CGSize(width: 175, height: 60)
+    private var groundY: CGFloat { Self.designSize.height - 12 }
+    private var slingHeight: CGFloat { floorSize.height / 2 + 11 }
     private let touchdown = 0.68
 
     var body: some View {
@@ -84,31 +86,35 @@ struct LoaderTowerView: View {
         let cargoOpacity = ease(clamp(step / 0.12))
         let floorX = anchor.x + CGFloat(sin(progress * .pi * 2) * (1 - progress) * 10)
         let floorY = mix(liftY(index), landingY(index), by: progress * progress)
-        let slingHeight = floorSize.height / 2 + 11
         let loadedHookY = floorY - slingHeight
-        let nextLiftY = liftY((index + 1) % floorCount) - slingHeight
-        let hook = CGPoint(x: floorX, y: mix(loadedHookY, max(anchor.y + 13, nextLiftY), by: ease(settle)))
+        // After the last delivery, keep the hook above the roof until the tower fades.
+        let nextLift = liftY(min(index + 1, floorCount - 1)) - slingHeight
+        let returnY = mix(loadedHookY, nextLift, by: ease(settle))
+        let hook = CGPoint(x: floorX, y: mix(returnY, liftY(0) - slingHeight, by: ease(resetProgress)))
+        let mastTop = anchor.y
+        let mastBottom = groundY + 4
+        let mastHeight = mastBottom - mastTop
 
         return ZStack(alignment: .topLeading) {
             Ellipse()
                 .fill(Palette.navy.opacity(0.35))
                 .frame(width: 225, height: 18)
                 .blur(radius: 5)
-                .position(x: anchor.x, y: 294)
+                .position(x: anchor.x, y: groundY)
 
             Ellipse()
                 .fill(Palette.navy.opacity(0.30))
                 .frame(width: 49, height: 11)
                 .blur(radius: 3)
-                .position(x: 52, y: 291)
+                .position(x: 52, y: groundY - 3)
 
             Image(decorative: "wr_loading_crane_mast")
-                .resizable().scaledToFit().frame(width: 78, height: 234)
-                .position(x: 52, y: 181)
+                .resizable().scaledToFit().frame(height: mastHeight)
+                .position(x: 52, y: mastTop + mastHeight / 2)
 
             Image(decorative: "wr_foundation_platform")
                 .resizable().scaledToFit().frame(width: 247, height: 114)
-                .position(x: anchor.x, y: 251)
+                .position(x: anchor.x, y: groundY - 43)
 
             ForEach(0..<landedCount, id: \.self) { floor in
                 let bounce = floor == index ? CGFloat(sin(settle * .pi) * 0.07) : 0
@@ -178,8 +184,8 @@ struct LoaderTowerView: View {
         }
     }
 
-    private func landingY(_ floor: Int) -> CGFloat { 218 - CGFloat(floor) * 40 }
-    private func liftY(_ floor: Int) -> CGFloat { max(115, landingY(floor) - 65) }
+    private func landingY(_ floor: Int) -> CGFloat { groundY - 76 - CGFloat(floor) * 40 }
+    private func liftY(_ floor: Int) -> CGFloat { max(anchor.y + 13 + slingHeight, landingY(floor) - 65) }
     private func clamp(_ value: Double) -> Double { min(1, max(0, value)) }
     private func ease(_ value: Double) -> Double { value * value * (3 - 2 * value) }
 

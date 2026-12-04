@@ -8,6 +8,7 @@ struct PracticeSetupView: View {
     @State private var loaded = false
     @State private var starting = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.presentYardAlert) private var presentYardAlert
 
     private var preview: Pattern { Pattern(rule: configuration.rule, grid: configuration.grid) }
     private var ruleBinding: Binding<MemoryRule> {
@@ -20,8 +21,6 @@ struct PracticeSetupView: View {
             }
             app.practiceSetupRule = rule
             app.setPracticeStreak(0)
-            AudioFeedback.shared.play(.uiTap)
-            AudioFeedback.shared.selection()
             Task { await app.savePracticeConfiguration(previous) }
         })
     }
@@ -53,21 +52,21 @@ struct PracticeSetupView: View {
                             sectionTitle("Facade")
                             YardInlinePicker("Facade size", choices: FacadeSize.all, selection: $configuration.grid, title: \.title)
                             if configuration.rule == .sequence {
-                                Stepper("Steps: \(configuration.sequenceLength)", value: $configuration.sequenceLength, in: 2...12)
+                                Stepper("Steps: \(configuration.sequenceLength)", value: configurationBinding(\.sequenceLength), in: 2...12)
                                 sectionTitle("Tempo")
                                 YardInlinePicker("Tempo", choices: SequenceTempo.allCases, selection: $configuration.tempo, title: \.title)
                                 Text("\(configuration.tempo.pulseOnMs) ms light · \(configuration.tempo.pulseGapMs) ms between signals")
                                     .font(.yardBody(.caption)).monospacedDigit()
                             } else {
-                                Stepper("Targets: \(configuration.targetCount)", value: $configuration.targetCount, in: configuration.targetRange)
+                                Stepper("Targets: \(configuration.targetCount)", value: configurationBinding(\.targetCount), in: configuration.targetRange)
                                 if configuration.rule == .focus {
-                                    Stepper("Distractors: \(configuration.distractorCount)", value: $configuration.distractorCount, in: configuration.distractorRange)
+                                    Stepper("Distractors: \(configuration.distractorCount)", value: configurationBinding(\.distractorCount), in: configuration.distractorRange)
                                 }
                                 sectionTitle("Study time")
                                 YardInlinePicker("Study duration", choices: [3000, 4000, 6000, 8000], selection: $configuration.revealMs) { "\($0 / 1000)s" }
                             }
                             Divider()
-                            Toggle("Guided Study", isOn: $configuration.guided)
+                            Toggle("Guided Study", isOn: configurationBinding(\.guided))
                                 .font(.yardBody(.headline)).tint(Palette.sky)
                             Text(configuration.guided ? "You decide when to hide the pattern. In Sequence, advance one signal at a time." : "Study the pattern for the selected time, then recall it without a timer.")
                                 .font(.yardBody(.footnote)).fixedSize(horizontal: false, vertical: true)
@@ -92,10 +91,14 @@ struct PracticeSetupView: View {
             }
             ConstructionButton(title: "Start Practice", systemImage: "play.fill") {
                 guard !starting else { return }
-                configuration.clamp()
-                configurations[configuration.rule] = configuration
-                starting = true
-                Task { await app.startPractice(configuration); starting = false }
+                presentYardAlert.confirmReplacingRound(app.resumableDraft) {
+                    guard !starting else { return }
+                    configuration.clamp()
+                    configurations[configuration.rule] = configuration
+                    let snapshot = configuration
+                    starting = true
+                    Task { await app.startPractice(snapshot); starting = false }
+                }
             }
             .disabled(starting)
             .frame(maxWidth: 580)
@@ -121,13 +124,19 @@ struct PracticeSetupView: View {
             guard loaded, old.rule == new.rule else { return }
             configurations[new.rule] = new
             app.setPracticeStreak(0)
-            AudioFeedback.shared.play(.uiTap)
-            AudioFeedback.shared.selection()
         }
         .onDisappear {
             let snapshot = configuration
             Task { await app.savePracticeConfiguration(snapshot) }
         }
+    }
+
+    private func configurationBinding<Value: Equatable>(_ keyPath: WritableKeyPath<PracticeConfiguration, Value>) -> Binding<Value> {
+        Binding(get: { configuration[keyPath: keyPath] }, set: { value in
+            guard configuration[keyPath: keyPath] != value else { return }
+            configuration[keyPath: keyPath] = value
+            AudioFeedback.shared.choiceChanged()
+        })
     }
 
     private func sectionTitle(_ title: String) -> some View {

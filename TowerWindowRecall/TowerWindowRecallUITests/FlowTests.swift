@@ -27,9 +27,9 @@ final class FlowTests: XCTestCase {
                 try tap("Settings")
                 try tap("Replay Introduction")
                 try completeOnboarding(replay: true)
-                try nativeBack()
+                try screenBack()
             }
-            try requireText("TOWER YARD")
+            try requireHome()
             capture("01 Tower Yard")
         }
 
@@ -39,7 +39,7 @@ final class FlowTests: XCTestCase {
         executionTimeAllowance = 2400
         // The separate onboarding case owns replay coverage. A rerun starts at the yard.
         if app.buttons["Skip"].exists { try tap("Skip") }
-        try requireText("TOWER YARD", timeout: 15)
+        try requireHome()
         capture("01 Tower Yard")
 
         try XCTContext.runActivity(named: "Campaign first round: partial answer, background, cold relaunch, pending result") { _ in
@@ -55,8 +55,13 @@ final class FlowTests: XCTestCase {
             XCTAssertTrue(window(0, columns: 3).label.hasSuffix(", selected"))
             app.terminate()
             app.launch()
-            try requireText("Site Paused", timeout: 15)
-            try tap("Resume")
+            XCTAssertTrue(app.buttons["Resume Round"].waitForExistence(timeout: 15))
+            XCTAssertTrue(app.buttons["Campaign"].exists, "Cold launch opens Home before restoring a draft")
+            XCTAssertFalse(app.staticTexts["Site Paused"].exists)
+            XCTAssertFalse(app.buttons["Check"].exists)
+            try tap("Resume Round")
+            XCTAssertTrue(app.buttons["Check"].waitForExistence(timeout: 10))
+            XCTAssertFalse(app.staticTexts["Site Paused"].exists, "Explicit continuation opens the answer directly")
             XCTAssertTrue(window(0, columns: 3).label.hasSuffix(", selected"))
             try selectCell(11, columns: 3)
             try tap("Check")
@@ -134,13 +139,139 @@ final class FlowTests: XCTestCase {
             try requireText("Stars 90/90")
             capture("04 Complete skyline")
             try tap("Home")
-            try requireText("TOWER YARD")
+            try requireHome()
         }
 
         try exercisePractice()
         try exerciseEndless()
         try exerciseHistory()
         try exerciseSettings()
+    }
+
+    func testCampaignToStoreMilestone() throws {
+        try playCampaign(through: 28)
+    }
+
+    func testCampaignFinalFloorsAndSettings() throws {
+        try playCampaign(through: 30)
+        try exerciseSettings()
+    }
+
+    func testDailyBlueprintAndPersistence() throws {
+        try app.openTowerYardAfterLaunch()
+        let daily = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Daily Blueprint' AND (label CONTAINS 'Play' OR label CONTAINS 'Resume')")).firstMatch
+        let completed = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Daily Blueprint' AND label CONTAINS 'Completed'")).firstMatch
+        if !completed.exists {
+            try tapElement(daily)
+            try tap("Start")
+            try waitForAnswer()
+            let sequence = app.buttons["Undo"].exists
+            // Deliberately miss once to verify that Review exposes the daily solution and retry keeps it.
+            if sequence {
+                for _ in 0..<12 where !app.buttons["Check"].isEnabled { try selectCell(0, columns: 4) }
+            }
+            try tap("Check")
+            try tap("Review")
+            var answer: [Int] = []
+            if sequence {
+                let steps = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Expected:'")).allElementsBoundByIndex
+                for step in steps {
+                    let parts = step.label.components(separatedBy: "Expected: ")
+                    guard parts.count == 2 else { throw JourneyError.invalidCoordinate(step.label) }
+                    answer.append(try cellIndex(from: parts[1], columns: 4))
+                }
+            } else {
+                try waitForGoldSignal()
+                answer = try visibleSignalLabels().map { try cellIndex(from: $0, columns: 4) }
+            }
+            XCTAssertFalse(answer.isEmpty)
+            try tap("Back")
+            try tap("Try Again")
+            try startAndWaitForAnswer()
+            for cell in answer { try selectCell(cell, columns: 4) }
+            try tap("Check")
+            try requireText(sequence ? "Sequence Matched" : "Exact Match")
+            try tap("Home")
+        }
+        XCTAssertTrue(completed.waitForExistence(timeout: 10))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(completed.waitForExistence(timeout: 15))
+    }
+
+    /// Continue from the visible save counter so a failed run can resume without clearing progress.
+    private func playCampaign(through finalFloor: Int) throws {
+        executionTimeAllowance = 1800
+        if app.buttons["Next"].waitForExistence(timeout: 5) { try completeOnboarding(replay: false) }
+        if app.buttons["Map"].exists && !app.buttons["Settings"].exists {
+            try tap("Map")
+            try screenBack()
+        }
+        try requireHome()
+        if app.buttons["Skip tour"].waitForExistence(timeout: 1) { try tap("Skip tour") }
+        let counter = app.descendants(matching: .any)["yard.counter.floors"]
+        guard counter.waitForExistence(timeout: 5), let digits = counter.label.split(whereSeparator: { !$0.isNumber }).first,
+              let completed = Int(digits) else {
+            print(app.debugDescription)
+            throw JourneyError.missingElement("Campaign floor counter")
+        }
+        guard completed < finalFloor else { return }
+        try tap(app.buttons["Resume Round"].exists ? "Resume Round" : "Continue Building")
+        for (index, level) in campaign.enumerated() where index >= completed && index < finalFloor {
+            try XCTContext.runActivity(named: "Solve and persist " + level.id) { _ in
+                if app.buttons["Start"].waitForExistence(timeout: 2) { try tap("Start") }
+                try waitForAnswer()
+                if app.buttons["Clear"].isEnabled { try tap("Clear") }
+                let targets = level.cells.map { window($0, columns: level.columns) }
+                for target in targets { try tapElement(target) }
+                try tap("Check")
+                try requireLabel("3 of 3 stars")
+                let count = index + 1
+                try requireText("Completed floors \(count)/30")
+                if count < finalFloor { try tap("Next Level") }
+                else if count == 30 { try tap("View Skyline"); try tap("Home") }
+                else { try tap("Map"); try screenBack() }
+            }
+        }
+        app.terminate()
+        app.launch()
+        try requireHome()
+        try requireLabel("Floors \(finalFloor)/30")
+        try requireLabel("Stars \(finalFloor * 3)/90")
+    }
+
+    func testNextLevelReplaysCompletedFloor() throws {
+        try app.openTowerYardAfterLaunch()
+        try requireLabel("Floors 30/30")
+        try XCTSkipIf(app.buttons["Resume Round"].exists, "Preserve the unfinished round on this profile.")
+        let first = campaign[0]
+        let second = campaign[1]
+        try tap("Campaign")
+        if app.staticTexts["District Complete"].exists { try tap("Close") }
+        try tapLevelNode(second)
+        try XCTSkipUnless(app.buttons["Replay"].exists, "The second floor must already have a completed build.")
+        try tap("Close")
+        try tapLevelNode(first)
+        try tap("Replay")
+        try startAndWaitForAnswer()
+        for cell in first.cells { try selectCell(cell, columns: first.columns) }
+        try tap("Check")
+        try requireText("Exact Match")
+        try tap("Next Level")
+        try requireText("L02 · Recall")
+        try requireText("Ready to build?")
+        // Finish the second replay so another run begins with the same completed build state.
+        try startAndWaitForAnswer()
+        for cell in second.cells { try selectCell(cell, columns: second.columns) }
+        try tap("Check")
+        try requireText("Completed floors 30/30")
+        try tap("Map")
+        try screenBack()
+        app.terminate()
+        app.launch()
+        try app.openTowerYardAfterLaunch()
+        try requireLabel("Floors 30/30")
+        XCTAssertFalse(app.buttons["Resume Round"].exists)
     }
 
     /// Targeted continuation after campaign coverage already passed.
@@ -151,6 +282,26 @@ final class FlowTests: XCTestCase {
         try exerciseEndless()
     }
 
+    func testEndlessRunControls() throws {
+        try app.openTowerYardAfterLaunch()
+        try exerciseEndless()
+    }
+
+    func testEndlessHomeControlsAfterPause() throws {
+        try app.openTowerYardAfterLaunch()
+        try tap("Resume Run")
+        try tap("Pause")
+        try tap("Home")
+        let start = app.buttons["Start New Run"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertTrue(start.isEnabled && start.isHittable)
+        let frame = start.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+        try requireText("Start a new run?")
+        try tap("Cancel")
+    }
+
     /// Requires the guided Practice attempts and completed campaign produced above.
     func testHistoryAndSettings() throws {
         executionTimeAllowance = 600
@@ -159,12 +310,18 @@ final class FlowTests: XCTestCase {
         try exerciseSettings()
     }
 
+    func testHistoryFiltersAndRecords() throws {
+        try app.openTowerYardAfterLaunch()
+        try exerciseHistory()
+    }
+
     private func exercisePractice() throws {
         for rule in ["Recall", "Sequence", "Focus"] {
             try XCTContext.runActivity(named: "Guided Practice: \(rule), empty preview, full-size facade, exact answer, review") { _ in
                 try tap("Practice")
-                try segmented(rule)
-                try segmented("4 × 6")
+                try chooseOption(rule)
+                try chooseOption("4 × 6")
+                if rule == "Focus" { try chooseOption("4s") }
                 try setSwitch("Guided Study", enabled: true)
                 XCTAssertEqual(visibleSignalLabels().count, 0, "Setup must not expose a generated pattern")
                 try tap("Start Practice")
@@ -197,9 +354,9 @@ final class FlowTests: XCTestCase {
                 try requireText("Guided Study")
                 try reviewCurrentResult(sequence: rule == "Sequence")
                 try tap("Change Setup")
-                XCTAssertEqual(app.segmentedControls.buttons[rule].isSelected, true)
+                XCTAssertTrue(app.buttons[rule].isSelected)
                 XCTAssertEqual(app.switches["Guided Study"].value as? String, "1")
-                try nativeBack()
+                try screenBack()
             }
         }
 
@@ -208,7 +365,7 @@ final class FlowTests: XCTestCase {
     private func exerciseEndless() throws {
         try XCTContext.runActivity(named: "Endless rotation, collapse, saved run, explicit stop and new run") { _ in
             if app.buttons["Resume Run"].exists {
-                try tap("Start New Run")
+                try tapStartNewRun()
                 try tap("End Current Run and Start New")
             } else { try tap("Endless Tower") }
             // A pre-existing completed run is opened without overwriting its summary.
@@ -230,7 +387,7 @@ final class FlowTests: XCTestCase {
             try requireText("Ready to build?")
             try tap("Pause")
             try tap("Home")
-            try tap("Start New Run")
+            try tapStartNewRun()
             try tap("End Current Run and Start New")
             try tap("Pause")
             try tap("Home")
@@ -238,61 +395,103 @@ final class FlowTests: XCTestCase {
 
     }
 
+    private func tapStartNewRun() throws {
+        let resume = app.buttons["Resume Run"]
+        let start = app.buttons["Start New Run"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 5) && start.exists)
+        XCTAssertEqual(resume.frame.width, start.frame.width, accuracy: 1)
+        XCTAssertEqual(resume.frame.height, start.frame.height, accuracy: 1)
+        XCTAssertEqual(resume.frame.midY, start.frame.midY, accuracy: 1)
+        try tapElement(start)
+    }
+
     private func exerciseHistory() throws {
         try XCTContext.runActivity(named: "History filters, immutable saved result, runs and lifetime records") { _ in
             try tap("History")
-            try segmented("Attempts")
-            try segmented("Focus")
-            try tap("Filters")
-            try selectMenu(field: "Source", desired: "Practice")
-            try selectMenu(field: "Facade", desired: "4 × 6")
-            try selectMenu(field: "Study", desired: "Guided")
-            try selectMenu(field: "Timing", desired: "4 seconds")
+            try chooseOption("Attempts")
+            try chooseOption("Focus")
+            if !(app.buttons["Filters"].value as? String ?? "").hasPrefix("Expanded") {
+                try tap("Filters")
+            }
+            try selectHistoryFilter(field: "Source", desired: "Practice")
+            try selectHistoryFilter(field: "Facade", desired: "4 × 6")
+            try selectHistoryFilter(field: "Study", desired: "Guided")
+            try selectHistoryFilter(field: "Timing", desired: "4 seconds")
             let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@ AND label CONTAINS %@", "Exact Match", "Practice", "Focus")).firstMatch
+            let list = app.scrollViews.firstMatch
+            if row.exists && row.frame.midY >= list.frame.maxY { list.swipeUp(velocity: .slow) }
             try tapElement(row)
             try requireText("Saved Attempt")
             try reviewCurrentResult(sequence: false)
             try tap("Back")
-            try segmented("Runs")
+            try chooseOption("Runs")
             try requireText("Lifetime records")
             try requireText("Stopped")
-            try nativeBack()
+            try screenBack()
         }
 
     }
 
+    func testSettingsPersistIndependentlyAndCancelReset() throws {
+        try app.openTowerYardAfterLaunch()
+        try exerciseSettings()
+    }
+
     private func exerciseSettings() throws {
-        try XCTContext.runActivity(named: "Independent settings persist across relaunch; About and help; no destructive reset") { _ in
+        try XCTContext.runActivity(named: "Independent preferences, relaunch and cancel reset") { _ in
+            let floors = app.descendants(matching: .any)["yard.counter.floors"].firstMatch
+            let stars = app.descendants(matching: .any)["yard.counter.stars"].firstMatch
+            XCTAssertTrue(floors.waitForExistence(timeout: 8) && stars.exists)
+            let previousFloors = floors.label
+            let previousStars = stars.label
             try tap("Settings")
-            let previousSound = try switchIsOn("Sound Effects")
-            let previousMusic = try switchIsOn("Music")
-            let previousHaptics = try switchIsOn("Haptics")
-            try setSwitch("Sound Effects", enabled: false)
-            try setSwitch("Music", enabled: false)
-            try setSwitch("Haptics", enabled: false)
+            let titles = ["Sound Effects", "Music", "Haptics", "Rivet Hints"]
+            let original = try titles.map { try switchIsOn($0) }
+            var expected = original
+            for index in titles.indices {
+                expected[index].toggle()
+                try setSwitch(titles[index], enabled: expected[index])
+                XCTAssertEqual(try titles.map { try switchIsOn($0) }, expected, "Changing \(titles[index]) altered another preference.")
+            }
             app.terminate()
             app.launch()
+            try app.openTowerYardAfterLaunch()
             try tap("Settings")
-            XCTAssertFalse(try switchIsOn("Sound Effects"))
-            XCTAssertFalse(try switchIsOn("Music"))
-            XCTAssertFalse(try switchIsOn("Haptics"))
+            XCTAssertEqual(try titles.map { try switchIsOn($0) }, expected)
+            try tap("Reset All Data")
+            try requireText("Reset All Data?")
+            XCTAssertTrue(app.buttons["Delete All Local Data"].exists)
+            try tap("Cancel")
+            let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
+                                                   object: app.buttons["Delete All Local Data"])
+            XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 5), .completed)
+            XCTAssertEqual(try titles.map { try switchIsOn($0) }, expected)
+
+            for index in titles.indices { try setSwitch(titles[index], enabled: original[index]) }
+            XCTAssertEqual(try titles.map { try switchIsOn($0) }, original)
+            try tap("Privacy Policy")
+            try requireText("Your game")
+            try tap("Done")
             try tap("About")
             try requireText("Stored on your device")
             try tap("Done")
             try tap("How to Play")
             try requireText("Remember the windows")
             try tap("Done")
-            try setSwitch("Sound Effects", enabled: previousSound)
-            try setSwitch("Music", enabled: previousMusic)
-            try setSwitch("Haptics", enabled: previousHaptics)
-            try nativeBack()
-            try requireText("Floors 30/30")
-            try requireText("Stars 90/90")
+            try screenBack()
+            try app.waitForTowerYard()
+            XCTAssertEqual(floors.label, previousFloors)
+            XCTAssertEqual(stars.label, previousStars)
         }
     }
 
+    private func requireHome() throws {
+        guard app.buttons["Settings"].waitForExistence(timeout: 15),
+              app.buttons["Campaign"].exists else { throw JourneyError.missingElement("Tower Yard") }
+    }
+
     private func returnToYard() throws {
-        if app.staticTexts["TOWER YARD"].waitForExistence(timeout: 3) { return }
+        if app.buttons["Settings"].waitForExistence(timeout: 3) { return }
         if app.buttons["Pause"].exists { try tap("Pause") }
         if app.buttons["Home"].exists {
             try tap("Home")
@@ -302,8 +501,8 @@ final class FlowTests: XCTestCase {
             try tap("Map")
         }
         if app.buttons["Leave"].exists { try tap("Leave") }
-        if !app.staticTexts["TOWER YARD"].exists { try nativeBack() }
-        try requireText("TOWER YARD")
+        if !app.buttons["Settings"].exists { try screenBack() }
+        try requireHome()
     }
 
     private func completeOnboarding(replay: Bool) throws {
@@ -374,7 +573,7 @@ final class FlowTests: XCTestCase {
         }
     }
 
-    private func visibleSignalLabels() -> [String] { signalLabels(containing: ", gold circle") }
+    private func visibleSignalLabels() -> [String] { signalLabels(containing: ", gold circle") + signalLabels(containing: ", signal ") }
     private func visibleDistractorLabels() -> [String] { signalLabels(containing: ", blue diamond") }
     private func signalLabels(containing suffix: String) -> [String] {
         let predicate = NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Row ", suffix)
@@ -382,12 +581,13 @@ final class FlowTests: XCTestCase {
     }
 
     private func waitForGoldSignal() throws {
-        let element = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Row ", ", gold circle")).firstMatch
+        let element = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@ AND (label CONTAINS %@ OR label CONTAINS %@)", "Row ", ", gold circle", ", signal ")).firstMatch
         guard element.waitForExistence(timeout: 10) else { throw JourneyError.missingElement("visible gold circle") }
     }
 
     private func cellIndex(from label: String, columns: Int) throws -> Int {
-        let numbers = label.components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
+        let coordinate = label.split(separator: ",").prefix(2).joined(separator: ",")
+        let numbers = coordinate.components(separatedBy: CharacterSet.decimalDigits.inverted).compactMap(Int.init)
         guard numbers.count == 2, numbers[0] > 0, numbers[1] > 0 else { throw JourneyError.invalidCoordinate(label) }
         return (numbers[0] - 1) * columns + numbers[1] - 1
     }
@@ -400,28 +600,35 @@ final class FlowTests: XCTestCase {
         try tap("Back")
     }
 
-    private func selectMenu(field: String, desired: String) throws {
-        // Native SwiftUI menu pickers expose "Field, Current value", not value alone.
+    private func selectHistoryFilter(field: String, desired: String) throws {
         let picker = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", field + ", ")).firstMatch
         try reveal(picker)
         if picker.label == field + ", " + desired { return }
-        picker.tap()
+        if picker.value as? String != "Expanded" { picker.tap() }
+        XCTAssertEqual(picker.value as? String, "Expanded")
         try tap(desired)
-        XCTAssertTrue(app.buttons[field + ", " + desired].waitForExistence(timeout: 8))
+        let selected = app.buttons[field + ", " + desired]
+        XCTAssertTrue(selected.waitForExistence(timeout: 8))
+        XCTAssertEqual(selected.value as? String, "Collapsed")
     }
 
-    private func segmented(_ title: String) throws { try tapElement(app.segmentedControls.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch) }
+    private func chooseOption(_ title: String) throws {
+        try tapElement(app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch)
+    }
 
-    private func nativeBack() throws {
-        let button = app.navigationBars.buttons.firstMatch
-        try tapElement(button)
+    private func screenBack() throws {
+        try tap("Back")
     }
 
     private func switchIsOn(_ title: String) throws -> Bool {
         let toggle = app.switches[title]
         try reveal(toggle)
         guard let value = toggle.value as? String else { throw JourneyError.missingElement(title) }
-        return value == "1" || value.lowercased() == "on"
+        switch value.lowercased() {
+        case "1", "on": return true
+        case "0", "off": return false
+        default: throw JourneyError.missingElement("Boolean value for " + title)
+        }
     }
 
     private func setSwitch(_ title: String, enabled: Bool) throws {

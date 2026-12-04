@@ -33,7 +33,7 @@ struct YardInlinePicker<Choice: Hashable>: View {
                 }
             }
             .accessibilityRepresentation {
-                Picker(label, selection: $selection) {
+                Picker(label, selection: feedbackSelection) {
                     ForEach(choices, id: \.self) { choice in Text(title(choice)).tag(choice) }
                 }
                 .pickerStyle(.segmented)
@@ -41,9 +41,20 @@ struct YardInlinePicker<Choice: Hashable>: View {
         }
     }
 
+    private var feedbackSelection: Binding<Choice> {
+        Binding(get: { selection }, set: { choice in
+            guard choice != selection else {
+                AudioFeedback.shared.buttonTap()
+                return
+            }
+            selection = choice
+            AudioFeedback.shared.choiceChanged()
+        })
+    }
+
     private func option(_ choice: Choice) -> some View {
         Button {
-            selection = choice
+            feedbackSelection.wrappedValue = choice
         } label: {
             Text(title(choice))
                 .font(.yardBody(.subheadline))

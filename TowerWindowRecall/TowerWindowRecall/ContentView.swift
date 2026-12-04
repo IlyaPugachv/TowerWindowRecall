@@ -27,26 +27,34 @@ struct ContentView: View {
                             .background {
                                 YardBackSwipe(isEnabled: app.session == nil && activeAlert == nil && scenePhase == .active)
                             }
+                            .allowsHitTesting(path.isEmpty && app.session == nil)
+                            .accessibilityHidden(!path.isEmpty || app.session != nil)
                             .toolbar(.hidden, for: .navigationBar)
                             .navigationDestination(for: AppRoute.self) { destination in
                                 screen(destination)
                                     .safeAreaInset(edge: .top, spacing: 0) {
                                         YardBackBar { navigate(.home) }
                                     }
+                                    .allowsHitTesting(app.session == nil)
+                                    .accessibilityHidden(app.session != nil)
                                     .navigationBarBackButtonHidden()
                                     .toolbar(.hidden, for: .navigationBar)
                             }
                     }.tint(Palette.sky)
                         .allowsHitTesting(app.session == nil)
                         .accessibilityHidden(app.session != nil)
-                    if let session = app.session {
-                        GameplayView(app: app, session: session, onNavigate: navigate)
-                            .id(ObjectIdentifier(session))
-                            .zIndex(1)
-                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                    ZStack {
+                        if let session = app.session {
+                            GameplayView(app: app, session: session, onNavigate: navigate)
+                                .transition(.opacity)
+                        }
                     }
+                    .zIndex(1)
+                    .allowsHitTesting(app.session != nil)
+                    .accessibilityHidden(app.session == nil)
+                    .animation(reduceMotion || scenePhase != .active ? nil : .easeInOut(duration: 0.22),
+                               value: app.session != nil)
                 }
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: app.session != nil)
                 .transition(.opacity)
             }
         }
@@ -70,9 +78,6 @@ struct ContentView: View {
                 else if name == "stop_effects" { AudioFeedback.shared.stopEffects() }
                 else if name == "music_study" { AudioFeedback.shared.setObserving(true) }
                 else if name == "music_menu" { AudioFeedback.shared.setObserving(false) }
-                else if name == "haptic_light" { AudioFeedback.shared.selection() }
-                else if name == "haptic_success" { AudioFeedback.shared.impact(success: true) }
-                else if name == "haptic_warning" { AudioFeedback.shared.impact(success: false) }
                 else { AudioFeedback.shared.semantic(name) }
             }
             await load()
@@ -81,6 +86,9 @@ struct ContentView: View {
             if value.isEmpty && app.session == nil { app.endPracticeSession() }
         }
         .onChange(of: app.archive.settings) { _, value in AudioFeedback.shared.configure(value) }
+        .onChange(of: app.message) { _, value in
+            if value != nil { AudioFeedback.shared.haptic(.warning) }
+        }
         .onChange(of: scenePhase) { _, value in
             if value == .active {
                 app.sceneBecameActive()
@@ -94,7 +102,7 @@ struct ContentView: View {
             if let message = app.message {
                 HStack {
                     Text(message).font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading)
-                    if !message.hasPrefix("Local storage is unavailable") { Button("Dismiss") { app.message = nil }.font(.yardBody(.caption).bold()) }
+                    if !message.hasPrefix("Local storage is unavailable") { Button("Dismiss") { AudioFeedback.shared.buttonTap(); app.message = nil }.font(.yardBody(.caption).bold()) }
                 }.padding(12).background(Palette.panel).foregroundStyle(Palette.cream)
             }
         }
