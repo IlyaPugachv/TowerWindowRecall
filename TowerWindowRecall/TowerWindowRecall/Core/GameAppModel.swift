@@ -52,6 +52,7 @@ final class GameAppModel {
     private func restoreSession() async {
         session?.cancel()
         session = nil
+        defer { onFeedback?(session?.phase == .paused ? "music_pause" : "music_menu") }
         guard archive.onboardingCompleted else { return }
         if let result = archive.pendingResultPresentation {
             session = GameSession(app: self, result: result)
@@ -324,7 +325,9 @@ final class GameAppModel {
     func sceneBecameActive() {
         isActive = true
         if !isNavigating { enqueueRivetDismissals() }
-        if session?.phase != .studying && session?.phase != .recalling && session?.phase != .preparing {
+        if session?.phase == .paused {
+            onFeedback?("music_pause")
+        } else if session?.phase != .studying && session?.phase != .recalling && session?.phase != .preparing {
             onFeedback?("music_menu")
         }
     }

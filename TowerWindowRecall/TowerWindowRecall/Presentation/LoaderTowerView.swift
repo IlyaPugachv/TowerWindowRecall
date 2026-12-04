@@ -1,49 +1,87 @@
 import SwiftUI
 
+struct LoaderTowerPlayback {
+    static let floorCount = 3
+    static let floorDuration: Duration = .milliseconds(730)
+    static let constructionDuration = floorDuration * floorCount
+    private static let completedHold: Duration = .milliseconds(345)
+    static let resetDuration: Duration = .milliseconds(345)
+    static let resetStart = constructionDuration + completedHold
+    private static let cycleDuration = resetStart + resetDuration
+
+    let startedAt: ContinuousClock.Instant
+    private var stoppedAt: ContinuousClock.Instant?
+
+    init(startedAt: ContinuousClock.Instant = ContinuousClock().now) {
+        self.startedAt = startedAt
+    }
+
+    func sceneTime(at now: ContinuousClock.Instant) -> Duration {
+        let elapsed = max(.zero, startedAt.duration(to: min(now, stoppedAt ?? now)))
+        let completedCycles = Int(elapsed / Self.cycleDuration)
+        return elapsed - Self.cycleDuration * completedCycles
+    }
+
+    mutating func finishAfterCurrentMove(at now: ContinuousClock.Instant) -> ContinuousClock.Instant {
+        if let stoppedAt { return stoppedAt }
+
+        let time = sceneTime(at: now)
+        let remaining: Duration
+        if time < Self.constructionDuration {
+            let placed = Int(time / Self.floorDuration)
+            let currentMove = time - Self.floorDuration * placed
+            remaining = currentMove == .zero ? .zero : Self.floorDuration - currentMove
+        } else if time > Self.resetStart {
+            remaining = Self.cycleDuration - time
+        } else {
+            remaining = .zero
+        }
+
+        let stop = now.advanced(by: remaining)
+        stoppedAt = stop
+        return stop
+    }
+}
+
 /// A looping construction scene driven independently of resource loading.
 struct LoaderTowerView: View {
     static let designSize = CGSize(width: 320, height: 306)
 
+    @Binding var playback: LoaderTowerPlayback
     let animate: Bool
-    @State private var startedAt = Date()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private let anchor = CGPoint(x: 160, y: 61)
     private let floorSize = CGSize(width: 175, height: 60)
-    private let floorCount = 3
-    private let dropDuration = 0.73
-    private let holdDuration = 0.69
     private let touchdown = 0.68
 
     var body: some View {
         GeometryReader { geometry in
             let fit = min(1.18, min(geometry.size.width / Self.designSize.width, geometry.size.height / Self.designSize.height))
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { frame in
-                let cycleDuration = Double(floorCount) * dropDuration + holdDuration
-                let time = max(0, frame.date.timeIntervalSince(startedAt)).truncatingRemainder(dividingBy: cycleDuration)
-                let stillTime = Double(floorCount) * dropDuration
-                scene(at: animate ? time : stillTime)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate || reduceMotion)) { _ in
+                let time = reduceMotion ? LoaderTowerPlayback.constructionDuration : playback.sceneTime(at: ContinuousClock().now)
+                scene(at: time)
                     .frame(width: Self.designSize.width, height: Self.designSize.height)
                     .scaleEffect(fit)
                     .frame(width: geometry.size.width, height: geometry.size.height)
             }
         }
-        .onChange(of: animate) { _, isAnimating in
-            if isAnimating { startedAt = Date() }
-        }
         .accessibilityHidden(true)
         .allowsHitTesting(false)
     }
 
-    private func scene(at time: Double) -> some View {
-        let constructionDuration = Double(floorCount) * dropDuration
-        let index = min(floorCount - 1, Int(time / dropDuration))
-        let step = clamp((time - Double(index) * dropDuration) / dropDuration)
+    private func scene(at time: Duration) -> some View {
+        let floorCount = LoaderTowerPlayback.floorCount
+        let floorsElapsed = time / LoaderTowerPlayback.floorDuration
+        let index = min(floorCount - 1, Int(floorsElapsed))
+        let step = clamp(floorsElapsed - Double(index))
         let progress = clamp(step / touchdown)
         let landed = step >= touchdown
         let landedCount = index + (landed ? 1 : 0)
         let settle = clamp((step - touchdown) / (1 - touchdown))
-        let holdProgress = clamp((time - constructionDuration) / holdDuration)
-        let towerOpacity = 1 - ease(clamp((holdProgress - 0.5) * 2))
+        let resetProgress = clamp((time - LoaderTowerPlayback.resetStart) / LoaderTowerPlayback.resetDuration)
+        let towerOpacity = 1 - ease(resetProgress)
+        let cargoOpacity = ease(clamp(step / 0.12))
         let floorX = anchor.x + CGFloat(sin(progress * .pi * 2) * (1 - progress) * 10)
         let floorY = mix(liftY(index), landingY(index), by: progress * progress)
         let slingHeight = floorSize.height / 2 + 11
@@ -87,15 +125,19 @@ struct LoaderTowerView: View {
             Path { rope in
                 rope.move(to: anchor)
                 rope.addLine(to: CGPoint(x: hook.x, y: hook.y - 7))
-                if !landed {
-                    let top = floorY - floorSize.height / 2 + 7
-                    rope.move(to: CGPoint(x: hook.x, y: hook.y + 7))
-                    rope.addLine(to: CGPoint(x: floorX - 49, y: top))
-                    rope.move(to: CGPoint(x: hook.x, y: hook.y + 7))
-                    rope.addLine(to: CGPoint(x: floorX + 49, y: top))
-                }
             }
             .stroke(Palette.navy, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+
+            if !landed {
+                Path { sling in
+                    let top = floorY - floorSize.height / 2 + 7
+                    sling.move(to: CGPoint(x: floorX - 49, y: top))
+                    sling.addLine(to: CGPoint(x: hook.x, y: hook.y + 7))
+                    sling.addLine(to: CGPoint(x: floorX + 49, y: top))
+                }
+                .stroke(Palette.navy, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                .opacity(cargoOpacity * (1 - ease(clamp((progress - 0.90) / 0.10))))
+            }
 
             Image(decorative: "wr_crane_hook")
                 .resizable().scaledToFit().frame(width: 20, height: 25)
@@ -105,7 +147,7 @@ struct LoaderTowerView: View {
                 floorTile
                     .rotationEffect(.degrees(sin(progress * .pi * 2) * (1 - progress) * 5))
                     .position(x: floorX, y: floorY)
-                    .opacity(ease(clamp(step / 0.12)))
+                    .opacity(cargoOpacity)
             }
 
             if landed && settle < 0.95 {

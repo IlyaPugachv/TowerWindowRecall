@@ -224,21 +224,28 @@ struct FacadeBoard: View {
     var presentation: FacadePresentation = .neutral
     var highlighted: Int? = nil
     var signalNumber: Int? = nil
+    var expanded = false
     var onTap: ((Int) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     private var isStudy: Bool { presentation == .study || presentation == .original }
     var body: some View {
         GeometryReader { proxy in
-            let gap: CGFloat = 4
-            let widthLimit = (proxy.size.width - 44 - CGFloat(pattern.grid.columns - 1) * gap) / CGFloat(pattern.grid.columns)
-            let heightLimit = (proxy.size.height - 30 - CGFloat(pattern.grid.rows - 1) * gap) / CGFloat(pattern.grid.rows)
-            let cell = max(44, min(62, min(widthLimit, heightLimit)))
+            let gap: CGFloat = expanded ? 6 : 4
+            let side: CGFloat = expanded ? 22 : 15
+            let top: CGFloat = expanded ? 26 : 12
+            let bottom: CGFloat = expanded ? 24 : 12
+            let axisHeight: CGFloat = typeSize.isAccessibilitySize ? 0 : 14 + gap
+            let widthLimit = (proxy.size.width - side * 2 - 18 - gap - CGFloat(pattern.grid.columns - 1) * gap) / CGFloat(pattern.grid.columns)
+            let heightLimit = (proxy.size.height - top - bottom - axisHeight - CGFloat(pattern.grid.rows - 1) * gap) / CGFloat(pattern.grid.rows)
+            let cell = max(44, min(expanded ? 100 : 62, min(widthLimit, heightLimit)))
             let backing = RoundedRectangle(cornerRadius: 14).fill(Palette.navy)
-            let surround = FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, max(1, pattern.difficultyBand))))
+            let surround = FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, max(1, pattern.difficultyBand))),
+                                         edgeWidth: expanded ? 22 : 10, edgeHeight: expanded ? 26 : 6)
             VStack(spacing: gap) {
                 ForEach(Array((0..<pattern.grid.rows).reversed()), id: \.self) { row in
                     HStack(spacing: gap) {
-                        Text("\(row + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12)).foregroundStyle(Palette.cream).frame(width: 18).accessibilityHidden(true)
+                        Text("\(row + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12))
+                            .foregroundStyle(Palette.cream.opacity(0.8)).frame(width: 18).accessibilityHidden(true)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
                             let index = row * pattern.grid.columns + column
                             window(index, size: cell).accessibilitySortPriority(Double(pattern.grid.cellCount - index))
@@ -249,25 +256,20 @@ struct FacadeBoard: View {
                     HStack(spacing: gap) {
                         Color.clear.frame(width: 18, height: 14)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
-                            Text("\(column + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12)).foregroundStyle(Palette.cream).frame(width: cell, height: 14)
+                            Text("\(column + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12))
+                                .foregroundStyle(Palette.cream.opacity(0.8)).frame(width: cell, height: 14)
                         }
                     }.accessibilityHidden(true)
                 }
-            }.padding(.horizontal, 9).padding(.vertical, 6)
-                .background { backing }
-                .padding(6)
-                .overlay {
-                    surround
-                        .allowsHitTesting(false).accessibilityHidden(true)
-                }
-                .rivetTarget(presentation == .answer ? .recall : nil) {
-                    ZStack {
-                        backing.padding(6)
-                        surround
-                    }
-                }
-                .padding(-6)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .padding(.horizontal, side).padding(.top, top).padding(.bottom, bottom)
+            .background { backing }
+            .overlay { surround.allowsHitTesting(false).accessibilityHidden(true) }
+            .shadow(color: .black.opacity(expanded ? 0.4 : 0.2), radius: expanded ? 10 : 3, y: expanded ? 7 : 2)
+            .rivetTarget(presentation == .answer ? .recall : nil) {
+                ZStack { backing; surround }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityElement(children: .contain)
     }
@@ -296,34 +298,64 @@ struct FacadeBoard: View {
         let correct = reviewing && selected.contains(index) && pattern.targetCells.contains(index)
         let missed = reviewing && !selected.contains(index) && pattern.targetCells.contains(index)
         let extra = reviewing && selected.contains(index) && !pattern.targetCells.contains(index)
-        let content = RoundedRectangle(cornerRadius: 7)
-            .fill(signal(index) ? Palette.gold : Palette.window)
-            .overlay(RoundedRectangle(cornerRadius: 7).stroke(marked ? Palette.sky : Palette.rim, style: StrokeStyle(lineWidth: marked ? 3 : 1.5, dash: missed ? [4, 3] : [])))
-            .overlay {
-                if signal(index), let signalNumber {
-                    Text("\(signalNumber)").font(.custom("BarlowCondensed-Bold", fixedSize: 26))
-                        .foregroundStyle(Palette.navy).monospacedDigit()
-                } else if signal(index) { Circle().fill(Palette.navy).frame(width: 12, height: 12) }
-                else if distractor(index) { Rectangle().fill(Palette.blue).frame(width: 15, height: 15).overlay(Rectangle().stroke(Palette.cream, lineWidth: 2)).rotationEffect(.degrees(45)) }
-                else if marked || correct { Image(systemName: "checkmark").font(.system(size: 19, weight: .bold)).foregroundStyle(Palette.cream) }
-                else if extra { Image(systemName: "xmark").font(.system(size: 18, weight: .bold)).foregroundStyle(Palette.cream).padding(5).background(Palette.clay, in: RoundedRectangle(cornerRadius: 4)) }
-                else if missed { Image(systemName: "minus").font(.system(size: 18, weight: .bold)).foregroundStyle(Palette.cream) }
-            }
-            .overlay { if highlighted == index && !isStudy { RoundedRectangle(cornerRadius: 7).stroke(Palette.gold, lineWidth: 3) } }
+        let highlightedAnswer = highlighted == index && !isStudy
+        let lit = signal(index) || marked || correct || highlightedAnswer
+        let content = Image(decorative: lit ? "wr_game_window_lit" : "wr_game_window_idle")
+            .resizable().scaledToFit()
             .frame(width: size, height: size)
+            .shadow(color: lit ? Palette.gold.opacity(0.5) : .clear, radius: 5)
+            .overlay {
+                Group {
+                    if signal(index), let signalNumber {
+                        Text("\(signalNumber)").font(.custom("BarlowCondensed-Bold", fixedSize: max(20, size * 0.36)))
+                            .foregroundStyle(Palette.navy).monospacedDigit()
+                    } else if signal(index) {
+                        Image(systemName: "circle.fill").foregroundStyle(Palette.navy)
+                    } else if distractor(index) {
+                        Image(systemName: "diamond.fill").foregroundStyle(Palette.sky)
+                    } else if extra {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(Color.white, Palette.clay)
+                    } else if marked || correct || highlightedAnswer {
+                        Image(systemName: "checkmark").foregroundStyle(Palette.navy)
+                    } else if missed {
+                        Image(systemName: "minus.circle.fill").foregroundStyle(Palette.navy, Palette.gold)
+                    }
+                }
+                .font(.system(size: max(16, size * 0.25), weight: .black))
+                .offset(y: size * 0.04)
+                .allowsHitTesting(false)
+            }
+        // Signal artwork changes instantly: a fade must not extend memorisation time.
         if let onTap, presentation == .answer {
-            Button { onTap(index) } label: { content }.buttonStyle(.plain)
-                .accessibilityLabel(label(index)).accessibilityHint(pattern.rule == .sequence ? "Add this window to the sequence" : "Toggle selection")
-        } else { content.accessibilityElement(children: .ignore).accessibilityLabel(label(index)) }
+            Button { onTap(index) } label: { content.contentShape(Rectangle()) }
+                .buttonStyle(GameWindowPressStyle())
+                .accessibilityLabel(label(index))
+                .accessibilityAddTraits(marked ? .isSelected : [])
+                .accessibilityHint(pattern.rule == .sequence ? "Add this window to the sequence" : "Toggle selection")
+        } else {
+            content.accessibilityElement(children: .ignore).accessibilityLabel(label(index))
+        }
+    }
+}
+
+struct GameWindowPressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .brightness(configuration.isPressed ? 0.06 : 0)
+            .animation(reduceMotion ? nil : .spring(response: 0.2, dampingFraction: 0.75), value: configuration.isPressed)
     }
 }
 
 /// Nine regions keep source-pixel corner dimensions out of point-based layout.
 private struct FacadeSurround: View {
     let asset: String
+    var edgeWidth: CGFloat = 10
+    var edgeHeight: CGFloat = 6
     var body: some View {
         StretchableArtwork(asset: asset, xCuts: [0, 0.15, 0.85, 1], yCuts: [0, 0.14, 0.88, 1],
-                           edgeWidth: 10, edgeHeight: 6, openCenter: true)
+                           edgeWidth: edgeWidth, edgeHeight: edgeHeight, openCenter: true)
     }
 }
 private struct StretchableArtwork: View {

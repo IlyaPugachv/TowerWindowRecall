@@ -4,9 +4,12 @@ import UIKit
 enum AppRoute: Hashable { case home, map, practice, history, settings, finale }
 
 struct ContentView: View {
+    private static let minimumLoadingDuration: Duration = .seconds(2.5)
+
     @State private var app = GameAppModel()
     @State private var path: [AppRoute] = []
     @State private var resourcesReady = false
+    @State private var loaderPlayback = LoaderTowerPlayback()
     @State private var activeAlert: YardAlert?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -21,13 +24,17 @@ struct ContentView: View {
                 ZStack {
                     NavigationStack(path: $path) {
                         TowerYardView(app: app, onNavigate: navigate, isFrontmost: path.isEmpty)
-                            .navigationBarTitleDisplayMode(.inline)
-                            .toolbarBackground(.hidden, for: .navigationBar)
+                            .background {
+                                YardBackSwipe(isEnabled: app.session == nil && activeAlert == nil && scenePhase == .active)
+                            }
                             .toolbar(.hidden, for: .navigationBar)
                             .navigationDestination(for: AppRoute.self) { destination in
                                 screen(destination)
-                                    .navigationBarTitleDisplayMode(.inline)
-                                    .toolbarBackground(.hidden, for: .navigationBar)
+                                    .safeAreaInset(edge: .top, spacing: 0) {
+                                        YardBackBar { navigate(.home) }
+                                    }
+                                    .navigationBarBackButtonHidden()
+                                    .toolbar(.hidden, for: .navigationBar)
                             }
                     }.tint(Palette.sky)
                         .allowsHitTesting(app.session == nil)
@@ -105,7 +112,7 @@ struct ContentView: View {
         }
     }
     private var loadingView: some View {
-        LoadingSiteView(error: app.loadError, allowsReset: !app.contentError,
+        LoadingSiteView(error: app.loadError, allowsReset: !app.contentError, playback: $loaderPlayback,
                         onRetry: { Task { await load() } },
                         onReset: confirmLoadingReset)
     }
@@ -122,9 +129,11 @@ struct ContentView: View {
     }
 
     private func load() async {
+        guard !app.loading else { return }
         resourcesReady = false
         let clock = ContinuousClock()
         let presentationStarted = clock.now
+        loaderPlayback = LoaderTowerPlayback(startedAt: presentationStarted)
         await app.load()
         guard app.loadError == nil else { return }
         _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
@@ -132,12 +141,15 @@ struct ContentView: View {
         await AudioFeedback.shared.prepare()
         AudioFeedback.shared.configure(app.archive.settings)
         // Resource preparation runs during the intro. Slow storage still has to finish safely.
-        let remaining = Duration.seconds(2.5) - presentationStarted.duration(to: clock.now)
-        if remaining > .zero {
-            do { try await Task.sleep(for: remaining) }
-            catch { return }
-        }
-        guard !Task.isCancelled else { return }
+        do {
+            try await clock.sleep(until: presentationStarted.advanced(by: Self.minimumLoadingDuration))
+            guard !Task.isCancelled, loaderPlayback.startedAt == presentationStarted else { return }
+            if scenePhase == .active && !reduceMotion {
+                let settledAt = loaderPlayback.finishAfterCurrentMove(at: clock.now)
+                try await clock.sleep(until: settledAt)
+            }
+        } catch { return }
+        guard !Task.isCancelled, loaderPlayback.startedAt == presentationStarted else { return }
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { resourcesReady = true }
     }
     private func navigate(_ destination: AppRoute) {

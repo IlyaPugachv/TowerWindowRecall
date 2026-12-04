@@ -144,7 +144,7 @@ struct PracticeConfiguration: Codable, Hashable, Sendable {
 
 struct GameSettings: Codable, Equatable, Sendable {
     var soundEffects = true
-    var music = false
+    var music = true
     var haptics = true
 }
 

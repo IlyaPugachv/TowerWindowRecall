@@ -64,8 +64,13 @@ final class AudioFeedback {
         playback.play(event.rawValue)
     }
     func semantic(_ name: String) {
-        let raw = name.replacingOccurrences(of: "wr_sfx_", with: "").replacingOccurrences(of: ".caf", with: "")
-        if let event = Event(rawValue: raw) { play(event) }
+        switch name {
+        case "music_recall": playback.setMusicContext(.recall)
+        case "music_pause": playback.setMusicContext(.paused)
+        default:
+            let raw = name.replacingOccurrences(of: "wr_sfx_", with: "").replacingOccurrences(of: ".caf", with: "")
+            if let event = Event(rawValue: raw) { play(event) }
+        }
     }
 
     func selection() {
@@ -76,13 +81,36 @@ final class AudioFeedback {
         guard active, !interrupted, hapticsEnabled else { return }
         UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .warning)
     }
-    func setObserving(_ value: Bool) { playback.setObserving(value) }
+    func setObserving(_ value: Bool) { playback.setMusicContext(value ? .study : .yard) }
     func setActive(_ value: Bool) {
         active = value
         playback.setActive(value && !interrupted)
     }
     func stopEffects() { playback.stopEffects() }
     func suspend() { playback.suspend() }
+}
+
+/// One continuous loop changes intensity with the round instead of restarting.
+private enum MusicContext: Sendable {
+    case yard, study, recall, paused
+
+    var gain: Float {
+        let decibels: Float
+        switch self {
+        case .yard: decibels = -23
+        case .study: decibels = -31
+        case .recall: decibels = -20
+        case .paused: decibels = -29
+        }
+        return pow(10, decibels / 20)
+    }
+
+    var fadeDuration: TimeInterval {
+        switch self {
+        case .study, .paused: return 0.24
+        case .yard, .recall: return 0.55
+        }
+    }
 }
 
 /// AVAudioSession and AVAudioPlayer may synchronously acquire/release audio hardware.
@@ -96,7 +124,7 @@ private final class AudioPlayback: @unchecked Sendable {
     private var soundEnabled = true
     private var musicEnabled = false
     private var active = true
-    private var observing = false
+    private var musicContext = MusicContext.yard
     private var fadeGeneration: UInt64 = 0
 
     func prepare(events: [(name: String, gain: Float)]) async {
@@ -143,9 +171,10 @@ private final class AudioPlayback: @unchecked Sendable {
         }
     }
 
-    func setObserving(_ value: Bool) {
+    func setMusicContext(_ context: MusicContext) {
         queue.async {
-            self.observing = value
+            guard self.musicContext != context else { return }
+            self.musicContext = context
             self.updateMusicOnQueue()
         }
     }
@@ -177,11 +206,14 @@ private final class AudioPlayback: @unchecked Sendable {
 
     private func updateMusicOnQueue() {
         fadeGeneration &+= 1
-        let shouldPlay = active && musicEnabled && !observing
+        let shouldPlay = active && musicEnabled
         guard let music else { return }
         if shouldPlay {
-            if !music.isPlaying { music.play() }
-            music.setVolume(pow(10, -23.0 / 20), fadeDuration: 0.26)
+            if !music.isPlaying {
+                music.volume = 0
+                music.play()
+            }
+            music.setVolume(musicContext.gain, fadeDuration: musicContext.fadeDuration)
         } else {
             music.setVolume(0, fadeDuration: 0.22)
             let generation = fadeGeneration

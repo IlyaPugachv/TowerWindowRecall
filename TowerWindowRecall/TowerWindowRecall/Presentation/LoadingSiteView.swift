@@ -33,9 +33,9 @@ struct LoadingSiteView: View {
     private static let harborAsset = "wr_loading_harbor"
     let error: String?
     let allowsReset: Bool
+    @Binding var playback: LoaderTowerPlayback
     let onRetry: () -> Void
     let onReset: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -87,7 +87,7 @@ struct LoadingSiteView: View {
                 .frame(width: titleWidth, height: titleHeight)
                 .position(x: midpoint, y: titleTop + titleHeight / 2)
 
-            LoaderTowerView(animate: scenePhase == .active && !reduceMotion)
+            LoaderTowerView(playback: $playback, animate: scenePhase == .active)
                 .frame(width: stageWidth, height: stageHeight)
                 .position(x: midpoint, y: stageBottom - stageHeight / 2)
         }

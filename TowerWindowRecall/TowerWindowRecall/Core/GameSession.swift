@@ -295,6 +295,7 @@ final class GameSession {
         clearAnnouncement()
         phase = .recalling
         persistAnswer()
+        emit("music_recall")
         emit("wr_sfx_recall_ready")
         announce("Pattern hidden. Enter your answer.")
     }
@@ -442,13 +443,16 @@ final class GameSession {
         // A manual pause always keeps its explicit pause menu.
         phase = interruption && pausedPhase == .ready ? .ready : .paused
         emit("stop_effects")
-        emit("music_menu")
+        emit(phase == .paused ? "music_pause" : "music_menu")
         if phase == .paused { announce("Paused. The pattern is hidden.") }
     }
     func resume() {
         guard phase == .paused && app.isActive else { return }
         phase = pausedPhase
-        emit(phase == .recalling ? "music_study" : "music_menu")
+        if phase == .recalling && message == "Your unfinished answer is ready. Resume or discard it." {
+            message = nil
+        }
+        emit(phase == .recalling ? "music_recall" : "music_menu")
         if phase == .recalling { announce("Resume your answer. The pattern stays hidden.") }
     }
     func restorePausedAnswer() {

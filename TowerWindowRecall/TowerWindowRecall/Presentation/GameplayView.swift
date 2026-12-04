@@ -9,7 +9,6 @@ struct GameplayView: View {
     @State private var lastTapped: Int?
     @State private var flashTask: Task<Void, Never>?
     @State private var pauseCardEntered = false
-    @State private var frozenBoardHeight: CGFloat?
     @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -44,13 +43,16 @@ struct GameplayView: View {
 
     var body: some View {
         ZStack {
-            SceneBackground(district: pattern.difficultyBand, animated: false)
+            SceneBackground(district: pattern.difficultyBand,
+                            animated: !studying && session.phase != .paused,
+                            paused: showHelp || session.result != nil, motionSpeed: 0.35, showsYardMotion: true)
             if let result = session.result, session.phase == .result || session.phase == .saveFailed {
                 GameResultView(app: app, session: session, result: result, onNavigate: onNavigate)
             } else {
                 GeometryReader { proxy in
-                    if typeSize.isAccessibilitySize { accessibleGameLayout }
-                    else { standardGameLayout(size: proxy.size) }
+                    if typeSize > .large || proxy.size.height < minimumLayoutHeight || showsSessionNotice {
+                        accessibleGameLayout
+                    } else { standardGameLayout(size: proxy.size) }
                 }
                 .rivetTour(step: rivetStep, app: app, message: rivetMessage)
                 .opacity(session.phase == .paused ? 0 : 1)
@@ -89,13 +91,8 @@ struct GameplayView: View {
             ScrollViewReader { reader in
                 ScrollView {
                     VStack(spacing: 12) {
-                        roundBriefing(compact: false)
-                        facade(height: CGFloat(pattern.grid.rows * 48 + 26)).id("live-facade")
-                        if pattern.rule == .sequence {
-                            if recalling { sequenceTape.frame(height: sequenceTapeHeight) }
-                            else { Color.clear.frame(height: sequenceTapeHeight).accessibilityHidden(true) }
-                        }
-                        sessionNotice
+                        roundBriefing(compact: false, flexible: true)
+                        facade.frame(height: CGFloat(pattern.grid.rows * 56 + 70)).id("live-facade")
                     }.padding(.horizontal, 16).padding(.vertical, 8)
                         .frame(maxWidth: 430).frame(maxWidth: .infinity)
                 }
@@ -108,138 +105,216 @@ struct GameplayView: View {
                     }
                 }
             }
-            controls
+            actionDock
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .frame(maxWidth: 430).frame(maxWidth: .infinity)
-                .background(Palette.panel)
         }
     }
 
-    private func standardGameLayout(size: CGSize) -> some View {
-        let compact = size.height < 670
-        let boardHeight = max(CGFloat(pattern.grid.rows * 48 + 26), min(CGFloat(pattern.grid.rows * 62 + 30), size.height - (compact ? 244 : 280)))
-        return VStack(spacing: compact ? 5 : 12) {
-            roundBriefing(compact: compact)
-            facade(height: frozenBoardHeight ?? boardHeight)
-                .onAppear { frozenBoardHeight = boardHeight }
-            if pattern.rule == .sequence {
-                if recalling { sequenceTape.frame(height: 40) }
-                else { Color.clear.frame(height: 40).accessibilityHidden(true) }
-            }
-            Spacer(minLength: 0)
-            if !compact { sessionNotice }
-            controls
-        }.padding(.horizontal, 16).padding(.vertical, 8)
-            .frame(maxWidth: 430, maxHeight: .infinity).frame(maxWidth: .infinity)
+    private var minimumLayoutHeight: CGFloat {
+        CGFloat(pattern.grid.rows * 44 + (pattern.grid.rows - 1) * 6 + 70 + 326)
     }
 
-    private func facade(height: CGFloat) -> some View {
+    private func standardGameLayout(size: CGSize) -> some View {
+        let compact = size.height < 760
+        return VStack(spacing: compact ? 10 : 14) {
+            roundBriefing(compact: compact)
+            facade.frame(maxWidth: .infinity, maxHeight: .infinity)
+            actionDock
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, compact ? 8 : 10)
+        .frame(maxWidth: 450, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var facade: some View {
         FacadeBoard(pattern: pattern,
                     selected: Array(session.answer.selectedCells),
                     presentation: studying ? .study : recalling ? .answer : .neutral,
                     highlighted: studying ? session.visibleCells.first : lastTapped,
+                    signalNumber: studying && pattern.rule == .sequence ? session.studyStep + 1 : nil,
+                    expanded: true,
                     onTap: recalling ? { mark($0) } : nil)
-            .frame(height: height)
+    }
+
+    private var actionDock: some View {
+        VStack(spacing: 8) {
+            if pattern.rule == .sequence {
+                if recalling {
+                    sequenceTape.frame(height: sequenceTapeHeight)
+                } else {
+                    controlHint.frame(minHeight: sequenceTapeHeight)
+                }
+            } else {
+                controlHint.frame(height: typeSize > .xLarge ? nil : max(22, sequenceTextSize * 1.5 + 4))
+            }
+            sessionNotice
+            controls.frame(minHeight: 52)
+        }
+        .padding(12)
+        .arcadePanel(radius: 18)
+    }
+
+    private var controlHint: some View {
+        Label {
+            Text(recalling ? "Tap a window to change your answer" : studying ? "Remember the lights and their positions" : "\(pattern.grid.title) facade · \(pattern.signalCount) signals")
+                .font(.yardBody(.caption))
+        } icon: {
+            Image(systemName: recalling ? "hand.tap.fill" : studying ? "eye.fill" : "square.grid.3x3.fill")
+                .foregroundStyle(Palette.gold)
+        }
+        .foregroundStyle(Palette.cream)
+        .multilineTextAlignment(.center)
+        .lineLimit(typeSize > .xLarge ? nil : 1)
+        .minimumScaleFactor(typeSize > .xLarge ? 1 : 0.8)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var showsSessionNotice: Bool {
+        guard let message = session.message else { return false }
+        return message != "Sequence full. Undo to change." && message != stageTitle
     }
 
     @ViewBuilder private var sessionNotice: some View {
-        if let message = session.message, message != "Sequence full. Undo to change.", message != stageTitle {
+        if showsSessionNotice, let message = session.message {
             Text(message).font(.yardBody(.caption)).foregroundStyle(Palette.cream).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(6).frame(maxWidth: .infinity).background(Palette.panel, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
-    private func roundBriefing(compact: Bool) -> some View {
-        VStack(spacing: 0) {
+    private func roundBriefing(compact: Bool, flexible: Bool = false) -> some View {
+        VStack(spacing: compact ? 10 : 14) {
             header
+                .padding(10)
+                .arcadePanel(radius: 18)
             stageHeader
-                .frame(height: typeSize.isAccessibilitySize ? nil : compact ? 56 : 64)
+                .frame(height: flexible ? nil : compact ? 88 : 96)
+                .arcadePanel(radius: 18)
         }
-        .padding(.horizontal, 12).padding(.vertical, 3)
-        .arcadePanel()
     }
 
     private var header: some View {
-        HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 10) {
+        HStack(alignment: .center, spacing: 10) {
             Button { session.pause(); AudioFeedback.shared.play(.uiTap) } label: {
                 Image(systemName: "pause.fill")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 19, weight: .bold))
                     .foregroundStyle(Palette.navy)
-                    .frame(width: 34, height: 34)
-                    .background(Palette.gold, in: Circle())
-                    .overlay { Circle().strokeBorder(Palette.navy, lineWidth: 2) }
                     .frame(width: 44, height: 44)
+                    .background(Palette.gold, in: RoundedRectangle(cornerRadius: 13))
                     .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Pause")
-                .accessibilityHint("Pause this round and open game options")
-                .disabled(session.phase == .saving || session.phase == .evaluating)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.mode == .daily ? "\(session.mode.title) · \(session.title)" : session.mode.title)
-                    .font(.yardBody(.caption).bold())
-                Text(session.levelID.map { "\($0) · \(pattern.rule.shortTitle)" } ?? pattern.rule.shortTitle).font(.yardDisplay(.title3))
+            }
+            .buttonStyle(GameWindowPressStyle())
+            .accessibilityLabel("Pause")
+            .accessibilityHint("Pause this round and open game options")
+            .disabled(session.phase == .saving || session.phase == .evaluating)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(session.mode == .daily ? session.title : session.mode.title)
+                    .font(.yardBody(.caption).weight(.semibold))
+                    .foregroundStyle(Palette.sky)
+                Text(session.levelID.map { "\($0) · \(pattern.rule.shortTitle)" } ?? pattern.rule.shortTitle)
+                    .font(.yardDisplay(.title2))
                 if typeSize.isAccessibilitySize, let stability = session.stability {
-                    StabilityMeter(value: stability).padding(6).background(Palette.navy, in: Capsule())
+                    StabilityMeter(value: stability).padding(.top, 5)
                 }
             }
             .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
-            .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
+            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.75)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if !typeSize.isAccessibilitySize {
-                if let stability = session.stability { StabilityMeter(value: stability).padding(6).background(Palette.navy, in: Capsule()) }
-                else { Image(systemName: pattern.rule.symbol).font(.title3).foregroundStyle(Palette.sky).accessibilityHidden(true) }
+                if let stability = session.stability {
+                    VStack(alignment: .trailing, spacing: 5) {
+                        Text("STABILITY").font(.yardBody(.caption2).weight(.semibold))
+                            .foregroundStyle(Palette.cream.opacity(0.8))
+                        StabilityMeter(value: stability)
+                    }
+                } else {
+                    Image(systemName: pattern.rule.symbol).font(.title2)
+                        .foregroundStyle(Palette.gold).accessibilityHidden(true)
+                }
             }
-        }.foregroundStyle(Palette.cream).frame(minHeight: 44)
-            .padding(.trailing, 8).padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
-            .overlay(alignment: .bottom) { Rectangle().fill(Palette.sky.opacity(0.35)).frame(height: 1) }
+        }
+        .foregroundStyle(Palette.cream)
+        .frame(minHeight: 44)
     }
+
     private var stageHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
             if session.guidedAnnouncementNeedsRetry {
                 Text("Announcement interrupted. Repeat the signal to continue.")
-                    .font(.yardBody(.caption).weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .font(.yardBody(.caption).weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                if typeSize.isAccessibilitySize {
-                    Text(stageTitle).font(.yardDisplay(.title3))
-                    stageStatus
-                } else {
-                    HStack {
-                        Text(stageTitle).font(.yardDisplay(.title3)).lineLimit(1).minimumScaleFactor(0.7)
-                        Spacer()
-                        stageStatus
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(stageTitle).font(.yardDisplay(.title3))
+                            .foregroundStyle(recalling ? Palette.gold : Palette.cream)
+                            .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.8)
+                        Text(stageDescription).font(.yardBody(.caption))
+                            .lineLimit(typeSize > .large ? nil : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    stageStatus
                 }
-                if studying && !pattern.guided { ProgressView(value: session.studyProgress).tint(Palette.sky).accessibilityHidden(true) }
-                else if session.phase == .ready { Text(pattern.rule == .focus ? "Remember gold circles" : pattern.rule.instruction).font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading) }
-                else if recalling && pattern.rule == .sequence {
-                    Text(inputCount == pattern.signalCount ? "Sequence full. Undo to change." : "Enter \(pattern.signalCount) steps to check.").font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                // Reserve the same track in every phase so the timed board never moves.
+                ProgressView(value: studying && !pattern.guided ? 1 - session.studyProgress : recalling ? min(1, Double(inputCount) / Double(max(1, pattern.signalCount))) : 0)
+                    .tint(studying ? Palette.sky : Palette.gold)
+                    .frame(height: 4)
+                    .accessibilityHidden(true)
             }
-        }.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-            .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
-            .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(Palette.cream).padding(.horizontal, 4).padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .foregroundStyle(Palette.cream)
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
-    @ViewBuilder private var stageStatus: some View {
+
+    private var stageStatus: some View {
+        VStack(spacing: 0) {
+            Text(stageValue).font(.yardDisplay(.title2)).monospacedDigit()
+                .foregroundStyle(Palette.gold)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .contentTransition(reduceMotion || studying ? .identity : .numericText())
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: inputCount)
+            Text(stageValueLabel).font(.yardBody(.caption2).weight(.semibold))
+                .foregroundStyle(Palette.cream)
+        }
+        .frame(minWidth: 60)
+        .padding(.horizontal, 5).padding(.vertical, 4)
+        .background(Palette.night.opacity(0.65), in: RoundedRectangle(cornerRadius: 11))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stageValue: String {
+        if recalling { return "\(inputCount)/\(pattern.signalCount)" }
+        if studying && pattern.rule == .sequence { return "\(session.studyStep + 1)/\(pattern.signalCount)" }
         if studying && !pattern.guided {
-            if pattern.rule == .sequence { Text("Step \(session.studyStep + 1) of \(pattern.signalCount)").font(.yardBody(.subheadline).monospacedDigit()) }
-            else { Text("\(max(0, Double(pattern.revealMs) / 1000 * (1 - session.studyProgress)), specifier: "%.1f")s").monospacedDigit() }
+            return String(format: "%.1fs", max(0, Double(pattern.revealMs) / 1000 * (1 - session.studyProgress)))
+        }
+        return "\(pattern.signalCount)"
+    }
+
+    private var stageValueLabel: String {
+        if recalling { return pattern.rule == .sequence ? "STEPS" : "SELECTED" }
+        if studying && pattern.rule == .sequence { return "STEP" }
+        return studying && !pattern.guided ? "LEFT" : "TARGETS"
+    }
+
+    private var stageDescription: String {
+        if studying {
+            return pattern.rule == .focus ? "Gold circles count. Ignore blue diamonds." : pattern.rule == .sequence ? "Remember the order of the lights." : "Remember every golden window."
         }
         if recalling {
-            Text(pattern.rule == .sequence ? "\(inputCount)/\(pattern.signalCount) steps" : "Selected \(inputCount) · Targets \(pattern.signalCount)")
-                .font(.yardBody(.caption).monospacedDigit())
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: inputCount)
+            return pattern.rule == .sequence ? (session.sequenceFull ? "Sequence full. Undo to change." : "Repeat the lights in the same order.") : "Light the windows you remember."
         }
+        return pattern.rule.instruction
     }
     private var stageTitle: String {
         switch session.phase {
-        case .ready: return session.message ?? "Ready to build?"
+        case .ready: return startTitle == "Try Again" ? "Try the round again" : "Ready to build?"
         case .preparing: return "Preparing…"
         case .studying: return pattern.guided ? "Guided Study" : "Watch closely"
         case .recalling: return "Your turn"
@@ -251,12 +326,16 @@ struct GameplayView: View {
         ScrollViewReader { reader in
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
+                    if session.answer.sequence.isEmpty {
+                        Text("Your sequence appears here").font(.yardBody(.caption))
+                            .foregroundStyle(Palette.cream.opacity(0.8)).padding(.vertical, 8)
+                    }
                     ForEach(Array(session.answer.sequence.enumerated()), id: \.offset) { index, cell in
-                        Text("\(index + 1) · \(pattern.grid.shortCoordinate(cell))").font(.system(size: sequenceTextSize, weight: .bold)).monospacedDigit()
+                        Text("\(index + 1) · \(pattern.grid.shortCoordinate(cell))").font(.custom("Barlow-SemiBold", fixedSize: sequenceTextSize)).monospacedDigit()
                             .fixedSize(horizontal: true, vertical: true)
                             .padding(.horizontal, 9).padding(.vertical, 6)
-                            .foregroundStyle(Palette.cream)
-                            .background(Palette.panel, in: RoundedRectangle(cornerRadius: 8))
+                            .foregroundStyle(Palette.navy)
+                            .background(Palette.gold, in: RoundedRectangle(cornerRadius: 8))
                             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.sky.opacity(0.55), lineWidth: 1.5) }
                             .id(index)
                             .accessibilityLabel("Step \(index + 1), \(pattern.grid.coordinate(cell))")
@@ -273,7 +352,7 @@ struct GameplayView: View {
     @ViewBuilder private var controls: some View {
         switch session.phase {
         case .ready:
-            ConstructionButton(startTitle, systemImage: "play.fill", sound: false, rivetStep: .roundReady) {
+            ConstructionButton(startTitle, sound: false, rivetStep: .roundReady, usesGoldArtwork: true) {
                 session.start()
                 if session.phase == .preparing { app.finishRivetStep(.roundReady) }
             }
@@ -286,14 +365,20 @@ struct GameplayView: View {
                     editButton("Undo", symbol: "arrow.uturn.backward") { session.undo() }
                 }
                 editButton("Clear", symbol: "eraser") { session.clear() }
-                ConstructionButton("Check", systemImage: typeSize.isAccessibilitySize ? nil : "checkmark", sound: false) {
+                ConstructionButton("Check", sound: false, usesGoldArtwork: true) {
                     if session.canCheck && session.answer.isEmpty { app.finishRivetStep(.recall) }
                     session.check()
                 }
                 .disabled(pattern.rule == .sequence && inputCount != pattern.signalCount)
             }
+        case .studying:
+            Label("Watch the windows", systemImage: "eye.fill")
+                .font(.yardDisplay(.title3)).foregroundStyle(Palette.sky)
+                .frame(maxWidth: .infinity, minHeight: 52)
         default:
-            ConstructionButton("Please wait", secondary: true) {}.disabled(true)
+            Label("Preparing your next move", systemImage: "hourglass")
+                .font(.yardDisplay(.title3)).foregroundStyle(Palette.cream)
+                .frame(maxWidth: .infinity, minHeight: 52)
         }
     }
     @ViewBuilder private var guidedControls: some View {
@@ -301,7 +386,7 @@ struct GameplayView: View {
             ConstructionButton("Repeat Signal", secondary: true, sound: false) { session.repeatGuidedSignal() }
                 .disabled(session.guidedAnnouncementInProgress)
         }
-        ConstructionButton(pattern.rule == .sequence ? (session.studyStep + 1 >= pattern.sequence.count ? "Start Recall" : "Next Signal") : "Hide Pattern", sound: false) {
+        ConstructionButton(pattern.rule == .sequence ? (session.studyStep + 1 >= pattern.sequence.count ? "Start Recall" : "Next Signal") : "Hide Pattern", sound: false, usesGoldArtwork: true) {
             if pattern.rule == .sequence { session.nextGuidedSignal() } else { session.hidePattern() }
         }.disabled(session.guidedAnnouncementInProgress || session.guidedAnnouncementNeedsRetry)
     }
@@ -334,7 +419,7 @@ struct GameplayView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         pauseSettings
-                        ConstructionButton("Resume", systemImage: "play.fill") { session.resume() }
+                        ConstructionButton("Resume", usesGoldArtwork: true) { session.resume() }
                         pauseLinks
                         if session.hasUnsubmittedAnswer {
                             Button(role: .destructive) {
