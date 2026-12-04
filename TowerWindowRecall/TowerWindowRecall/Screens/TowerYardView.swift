@@ -17,66 +17,33 @@ struct TowerYardView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                HStack {
-                    iconButton("Settings", symbol: "gearshape.fill") { onNavigate(.settings) }
-                    Spacer()
-                    Text("TOWER YARD").font(.caption.weight(.black)).tracking(3)
-                    Spacer()
-                    iconButton("History", symbol: "clock.arrow.circlepath") { onNavigate(.history) }
-                }
-                VStack(spacing: -8) {
-                    Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 210, height: 98)
-                        .accessibilityHidden(true)
-                    Text("Tower Window\nRecall").font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                        .multilineTextAlignment(.center).lineSpacing(-3)
-                }
-                HStack(spacing: 12) {
+        GeometryReader { proxy in
+            let compact = proxy.size.height < 740
+            VStack(spacing: compact ? 8 : 12) {
+                yardToolbar
+                brand(compact: compact)
+                HStack(spacing: 10) {
                     yardCounter("Floors", value: "\(app.archive.floors)/30", symbol: "building.2.fill")
                     yardCounter("Stars", value: "\(app.archive.stars)/90", symbol: "star.fill")
                 }
-                TowerIllustration(floors: app.archive.floors, district: district, completed: app.archive.floors == 30)
-                    .frame(height: 240)
-                    .accessibilityLabel("Your campaign tower has \(app.archive.floors) completed floors")
-                Text(app.catalog?.districts.first(where: { $0.number == district })?.title ?? "Canal Yard")
-                    .font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 7)
-                    .background(Palette.cream, in: Capsule())
+                // The scene absorbs spare height; the controls never need a scroll view.
+                towerScene
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .layoutPriority(-1)
                 ConstructionButton(title: primaryTitle, systemImage: "arrow.up.right") { continueCampaign() }
+                    .lineLimit(1).minimumScaleFactor(0.75)
                     .disabled(starting)
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     ConstructionButton(title: "Campaign", systemImage: "map.fill", secondary: true) { onNavigate(.map) }
                     ConstructionButton(title: "Practice", systemImage: "slider.horizontal.3", secondary: true) { onNavigate(.practice) }
-                }
-                ConstructionPanel {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 12) {
-                            Image("wr_ui_record_emblem").resizable().scaledToFit().frame(width: 54, height: 54).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Endless Tower").font(.title3.bold())
-                                if let run = activeRun {
-                                    Text("Height \(run.height) · Stability \(run.stability)/3").font(.subheadline.monospacedDigit())
-                                } else {
-                                    Text(app.archive.endlessUnlocked ? "How high can you remember?" : "Complete Level 6 to unlock")
-                                        .font(.subheadline)
-                                }
-                            }
-                        }
-                        ConstructionButton(title: activeRun != nil ? "Resume Run" : "Endless Tower", systemImage: app.archive.endlessUnlocked ? "arrow.up" : "lock.fill", secondary: true) {
-                            guard app.archive.endlessUnlocked else { showEndlessLock = true; return }
-                            startEndless(new: false)
-                        }.disabled(starting)
-                        if activeRun != nil {
-                            Button("Start New Run") { confirmNewRun = true }.frame(minHeight: 44)
-                        }
-                    }
-                }
-                if let message = app.message { Text(message).font(.footnote).foregroundStyle(Palette.navy) }
+                }.lineLimit(1).minimumScaleFactor(0.7)
+                endlessPanel
             }
-            .padding(.horizontal, 20).padding(.vertical, 12)
-            .frame(maxWidth: 450).frame(maxWidth: .infinity)
+            .padding(.horizontal, 20).padding(.vertical, compact ? 8 : 12)
+            .frame(maxWidth: 450)
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
-        .scrollIndicators(.hidden)
         .background { SceneBackground(district: district) }
         .foregroundStyle(Palette.navy)
         .alert("Endless Tower", isPresented: $showEndlessLock) {
@@ -89,19 +56,103 @@ struct TowerYardView: View {
         } message: { Text("Your current run will be recorded as stopped. Your personal records are kept.") }
     }
 
+    private var yardToolbar: some View {
+        HStack {
+            iconButton("Settings", symbol: "gearshape.fill") { onNavigate(.settings) }
+            Spacer(minLength: 8)
+            Text("TOWER YARD").font(.system(size: 12, weight: .black, design: .rounded)).tracking(3)
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Palette.cream.opacity(0.85), in: Capsule())
+            Spacer(minLength: 8)
+            iconButton("History", symbol: "clock.arrow.circlepath") { onNavigate(.history) }
+        }
+    }
+
+    private func brand(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image("wr_tower_emblem").resizable().scaledToFit()
+                .frame(width: compact ? 100 : 118)
+                .shadow(color: Palette.blue.opacity(0.25), radius: 8, y: 5)
+                .accessibilityHidden(true)
+            Text("Tower Window\nRecall")
+                .font(.system(size: compact ? 27 : 32, weight: .black, design: .rounded))
+                .lineSpacing(-3).minimumScaleFactor(0.8)
+                .foregroundStyle(Palette.cream)
+                .shadow(color: Palette.blue, radius: 0, x: 0, y: 3)
+                .shadow(color: Palette.navy.opacity(0.25), radius: 5, y: 4)
+                .accessibilityAddTraits(.isHeader)
+        }.frame(height: compact ? 62 : 76)
+    }
+
+    private var towerScene: some View {
+        VStack(spacing: 0) {
+            GeometryReader { geometry in
+                ZStack {
+                    Ellipse().fill(RadialGradient(colors: [Palette.cream.opacity(0.8), Palette.gold.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: 150))
+                    TowerIllustration(floors: app.archive.floors, district: district, completed: app.archive.floors == 30)
+                        .frame(width: 300, height: max(150, geometry.size.height))
+                        .scaleEffect(min(1, geometry.size.height / 150), anchor: .bottom)
+                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottom)
+                        .accessibilityLabel("Your campaign tower has \(app.archive.floors) completed floors")
+                }.frame(width: geometry.size.width, height: geometry.size.height)
+            }
+            Text(app.catalog?.districts.first(where: { $0.number == district })?.title ?? "Canal Yard")
+                .font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 16).padding(.vertical, 6)
+                .background(Palette.cream, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.gold, lineWidth: 2))
+        }
+    }
+
+    private var endlessPanel: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 10) {
+                Image("wr_ui_record_emblem").resizable().scaledToFit().frame(width: 42, height: 42).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Endless Tower").font(.headline.weight(.heavy))
+                    Text(endlessSubtitle).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 8) {
+                ConstructionButton(title: activeRun != nil ? "Resume Run" : "Endless Tower", systemImage: app.archive.endlessUnlocked ? "arrow.up" : "lock.fill", secondary: true) {
+                    guard app.archive.endlessUnlocked else { showEndlessLock = true; return }
+                    startEndless(new: false)
+                }.lineLimit(1).minimumScaleFactor(0.7).disabled(starting)
+                if activeRun != nil {
+                    Button("Start New Run") { confirmNewRun = true }
+                        .font(.subheadline.bold()).multilineTextAlignment(.center)
+                        .lineLimit(2).minimumScaleFactor(0.7)
+                        .frame(width: 96, height: 52)
+                        .background(Palette.gold.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
+                }
+            }
+        }
+        .padding(12)
+        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.gold, lineWidth: 2))
+        .shadow(color: Palette.navy.opacity(0.12), radius: 0, y: 4)
+    }
+
+    private var endlessSubtitle: String {
+        if let run = activeRun { return "Height \(run.height) · Stability \(run.stability)/3" }
+        return app.archive.endlessUnlocked ? "How high can you remember?" : "Complete Level 6 to unlock"
+    }
+
     private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button { AudioFeedback.shared.play(.uiTap); action() } label: {
-            Image(systemName: symbol).font(.title3.weight(.semibold)).frame(width: 48, height: 48)
+            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).frame(width: 48, height: 48)
                 .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
         }.accessibilityLabel(title)
     }
 
     private func yardCounter(_ title: String, value: String, symbol: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: symbol).foregroundStyle(Palette.navy)
-            Text("\(title) \(value)").font(.headline.monospacedDigit())
+            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(Palette.navy).accessibilityHidden(true)
+            Text("\(title) \(value)").font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
         }.frame(maxWidth: .infinity).padding(.vertical, 11)
             .background(Palette.cream, in: RoundedRectangle(cornerRadius: 14))
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.gold.opacity(0.8), lineWidth: 2))
             .accessibilityElement(children: .combine)
     }
 
@@ -133,6 +184,9 @@ struct ScreenHeading: View {
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(Palette.navy).padding(.horizontal, 20).padding(.vertical, 8)
+        .foregroundStyle(Palette.navy)
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
+        .padding(.horizontal, 16).padding(.vertical, 8)
     }
 }

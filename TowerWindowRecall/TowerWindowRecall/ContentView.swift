@@ -35,9 +35,14 @@ struct ContentView: View {
                     }
                 }
             }
-            if scenePhase != .active { Palette.navy.ignoresSafeArea().overlay(Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98)).accessibilityLabel("Game paused") }
+            if scenePhase != .active && resourcesReady {
+                Palette.navy.ignoresSafeArea()
+                    .overlay(Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98))
+                    .accessibilityLabel("Game paused")
+            }
         }
         .preferredColorScheme(.light)
+        .statusBarHidden(true)
         .task {
             app.onFeedback = { name in
                 if name == "stop_all" { AudioFeedback.shared.suspend() }
@@ -87,44 +92,28 @@ struct ContentView: View {
         }
     }
     private var loadingView: some View {
-        ZStack {
-            Palette.sky.ignoresSafeArea()
-            Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98)
-                .overlay(alignment: .bottom) {
-                    if app.loadError == nil {
-                        Image("wr_crane_hook").resizable().scaledToFit().frame(width: 24, height: 32)
-                            .phaseAnimator([false, true]) { image, phase in image.offset(y: reduceMotion ? 18 : phase ? 26 : 14) }
-                    }
-                }
-            VStack {
-                Spacer()
-                VStack(spacing: 16) {
-                    Text("Tower Window Recall").font(.title.bold()).fontDesign(.rounded)
-                    if let error = app.loadError {
-                        ConstructionPanel {
-                            VStack(spacing: 12) {
-                                Text(error).multilineTextAlignment(.center)
-                                ConstructionButton("Try Again") { Task { await load() } }
-                                if !app.contentError { ConstructionButton("Reset Local Data", secondary: true) { resetConfirmation = true } }
-                            }
-                        }
-                    } else {
-                        ProgressView().tint(Palette.navy)
-                        Text(app.loadStage).font(.subheadline)
-                    }
-                }.padding(24)
-                Spacer().frame(height: 50)
-            }
-        }.foregroundStyle(Palette.navy).ignoresSafeArea()
+        LoadingSiteView(error: app.loadError, allowsReset: !app.contentError,
+                        onRetry: { Task { await load() } },
+                        onReset: { resetConfirmation = true })
     }
     private func load() async {
+        resourcesReady = false
+        let clock = ContinuousClock()
+        let presentationStarted = clock.now
         await app.load()
         guard app.loadError == nil else { return }
         _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
         _ = UIImage(named: "wr_background_01")?.preparingForDisplay()
-        AudioFeedback.shared.prepare()
+        await AudioFeedback.shared.prepare()
         AudioFeedback.shared.configure(app.archive.settings)
-        resourcesReady = true
+        // Resource preparation runs during the intro. Slow storage still has to finish safely.
+        let remaining = Duration.seconds(2.5) - presentationStarted.duration(to: clock.now)
+        if remaining > .zero {
+            do { try await Task.sleep(for: remaining) }
+            catch { return }
+        }
+        guard !Task.isCancelled else { return }
+        withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.35)) { resourcesReady = true }
     }
     private func navigate(_ destination: AppRoute) {
         if destination == .home { app.endPracticeSession() }

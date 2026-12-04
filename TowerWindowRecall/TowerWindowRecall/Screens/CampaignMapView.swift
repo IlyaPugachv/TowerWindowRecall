@@ -10,6 +10,7 @@ struct CampaignMapView: View {
     @State private var locked = false
     @State private var starting = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,11 +64,11 @@ struct CampaignMapView: View {
                     Spacer()
                     if district.levelIDs.allSatisfy({ app.archive.bestStars(for: $0) > 0 }) {
                         Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 54, height: 54)
-                            .overlay { Image(systemName: districtSymbol(district.number)).font(.title3).foregroundStyle(Palette.navy) }
+                            .overlay { Image(systemName: districtSymbol(district.number)).font(.system(size: 20)).foregroundStyle(Palette.navy) }
                             .accessibilityLabel("District complete")
                     }
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 16) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 16) {
                     ForEach(district.levelIDs, id: \.self) { id in
                         if let level = app.catalog?.level(id) { levelNode(level) }
                     }
@@ -90,18 +91,21 @@ struct CampaignMapView: View {
                     Image("wr_ui_map_node").resizable().scaledToFit()
                     Circle().stroke(current ? Palette.gold : .clear, lineWidth: 4).padding(2)
                     VStack(spacing: 1) {
-                        Text("\(level.number)").font(.system(.title3, design: .rounded, weight: .heavy))
-                        Image(systemName: unlocked ? level.rule.symbol : "lock.fill").font(.caption)
+                        Text("\(level.number)").font(.system(size: 20, weight: .heavy, design: .rounded))
+                        Image(systemName: unlocked ? level.rule.symbol : "lock.fill").font(.system(size: 13))
                     }.foregroundStyle(Palette.navy)
                 }
                 .frame(width: 70, height: 70).opacity(unlocked ? 1 : 0.62)
-                StarsView(count: stars)
+                StarsView(count: stars).dynamicTypeSize(.large)
                 Text(build?.status == .active ? "In progress" : build?.status == .collapsed ? "Rebuild" : stars > 0 ? "Completed" : unlocked ? "Available" : "Locked")
                     .font(.caption2.weight(.semibold)).foregroundStyle(Palette.navy)
+                    .fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
         }
         .buttonStyle(MapNodeButtonStyle())
         .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Level \(level.number), \(level.title), \(level.rule.title)")
         .accessibilityValue("\(stars) stars, \(unlocked ? (build?.status == .active ? "in progress" : "available") : "locked")")
     }
@@ -138,7 +142,7 @@ struct CampaignMapView: View {
     private func districtReward(_ district: DistrictDefinition) -> some View {
         VStack(spacing: 20) {
             Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 100, height: 100)
-                .overlay { Image(systemName: districtSymbol(district.number)).font(.largeTitle).foregroundStyle(Palette.navy) }
+                .overlay { Image(systemName: districtSymbol(district.number)).font(.system(size: 34)).foregroundStyle(Palette.navy) }
             Text("District Complete").font(.system(.title, design: .rounded, weight: .bold))
             Text(district.title).font(.title2.bold())
             Text("Six new floors. A new horizon.").multilineTextAlignment(.center)

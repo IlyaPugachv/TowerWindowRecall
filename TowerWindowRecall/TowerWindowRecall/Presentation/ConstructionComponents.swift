@@ -13,12 +13,52 @@ enum Palette {
 }
 struct SceneBackground: View {
     var district = 1
+    var animated = true
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         GeometryReader { proxy in
-            Image(String(format: "wr_background_%02d", min(5, max(1, district))))
-                .resizable().scaledToFill().frame(width: proxy.size.width, height: proxy.size.height).clipped()
+            TimelineView(.animation(minimumInterval: 1.0 / 30,
+                                    paused: !animated || reduceMotion || scenePhase != .active)) { timeline in
+                let time = animated && !reduceMotion ? timeline.date.timeIntervalSinceReferenceDate : 0
+                ZStack {
+                    Image(String(format: "wr_background_%02d", min(5, max(1, district))))
+                        .resizable().scaledToFill()
+                        .frame(width: proxy.size.width, height: proxy.size.height)
+                        .scaleEffect(animated && !reduceMotion ? 1.035 : 1)
+                        .offset(x: sin(time / 7) * (animated && !reduceMotion ? 5 : 0),
+                                y: cos(time / 9) * (animated && !reduceMotion ? 4 : 0))
+                    if animated { ConstructionSkyLights(time: time) }
+                }.frame(width: proxy.size.width, height: proxy.size.height).clipped()
+            }
         }
-        .background(Palette.sky).ignoresSafeArea().accessibilityHidden(true)
+        .background(Palette.sky).ignoresSafeArea()
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// Slow sunlight and drifting dust belong to the scenery, never to the memory board.
+private struct ConstructionSkyLights: View {
+    let time: TimeInterval
+    var body: some View {
+        Canvas { context, size in
+            for index in 0..<12 {
+                let seed = Double(index)
+                let travel = (time / (18 + seed) + seed * 0.173).truncatingRemainder(dividingBy: 1)
+                let x = size.width * (0.08 + 0.84 * (sin(seed * 3.9) + 1) / 2)
+                    + sin(time / 4 + seed) * 9
+                let y = size.height * (1.06 - travel * 1.16)
+                let radius = 1.5 + Double(index % 3)
+                let opacity = sin(travel * .pi) * 0.48
+                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
+                context.fill(Path(ellipseIn: rect), with: .color(Palette.cream.opacity(opacity)))
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            Circle().fill(RadialGradient(colors: [Palette.cream.opacity(0.3), .clear],
+                                        center: .center, startRadius: 0, endRadius: 180))
+                .frame(width: 360, height: 360).offset(x: -100, y: -140)
+        }
     }
 }
 struct ConstructionButton: View {
@@ -39,7 +79,9 @@ struct ConstructionButton: View {
                 if let systemImage { Image(systemName: systemImage) }
                 Text(title).multilineTextAlignment(.center)
             }.font(.headline).frame(maxWidth: .infinity, minHeight: 52).padding(.horizontal, 12)
+                .contentShape([.interaction, .accessibility], Rectangle())
         }.buttonStyle(ConstructionButtonStyle(secondary: secondary))
+            .accessibilityLabel(title)
     }
 }
 struct ConstructionButtonStyle: ButtonStyle {
@@ -108,15 +150,19 @@ struct TowerIllustration: View {
             let headerHeight: CGFloat = completed ? 54 : showCrane ? 76 : 0
             let floorHeight = max(1, min(32, (proxy.size.height - headerHeight - 68 - CGFloat(max(0, count - 1))) / CGFloat(max(1, count))))
             VStack(spacing: 0) {
-                if completed { Image("wr_roof_beacon").resizable().scaledToFit().frame(height: 54) }
+                if completed { Image("wr_roof_beacon").resizable().scaledToFit().frame(height: 54).offset(y: 5) }
                 else if showCrane {
                     CraneRig().frame(width: 260, height: 76)
                 }
                 VStack(spacing: 1) {
                     ForEach(Array((0..<count).reversed()), id: \.self) { floor in
                         HStack(spacing: 8) {
-                            if floorHeight >= 10 {
-                                ForEach(0..<3) { _ in RoundedRectangle(cornerRadius: 2).fill(Palette.cream.opacity(0.8)).frame(width: 12, height: max(2, floorHeight - 8)) }
+                            if floorHeight >= 2 {
+                                ForEach(0..<3) { _ in
+                                    RoundedRectangle(cornerRadius: min(2, floorHeight * 0.1))
+                                        .fill(floor / 6 == 4 ? Palette.navy.opacity(0.8) : Palette.cream.opacity(0.9))
+                                        .frame(width: 12, height: max(1.5, min(16, floorHeight * 0.52)))
+                                }
                             }
                         }.padding(.horizontal, 18).padding(.vertical, 3)
                             .frame(width: 132, height: floorHeight)
@@ -130,7 +176,7 @@ struct TowerIllustration: View {
                             }
                     }
                 }
-                Image("wr_foundation_platform").resizable().scaledToFit().frame(width: 225, height: 68)
+                Image("wr_foundation_platform").resizable().scaledToFit().frame(width: 225, height: 68).offset(y: -16)
             }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         }.accessibilityElement(children: .ignore).accessibilityLabel("Tower with \(floors) completed floors")
     }
@@ -250,7 +296,8 @@ private struct StretchableArtwork: View {
                         let height = max(0, dy[row + 1] - dy[row])
                         let scaledWidth = width / (xCuts[column + 1] - xCuts[column])
                         let scaledHeight = height / (yCuts[row + 1] - yCuts[row])
-                        Image(asset).resizable().frame(width: scaledWidth, height: scaledHeight)
+                        Image(decorative: asset).resizable().frame(width: scaledWidth, height: scaledHeight)
+                            .accessibilityHidden(true)
                             .offset(x: -xCuts[column] * scaledWidth, y: -yCuts[row] * scaledHeight)
                             .frame(width: width, height: height, alignment: .topLeading).clipped()
                             .offset(x: dx[column], y: dy[row])

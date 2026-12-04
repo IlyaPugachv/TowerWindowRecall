@@ -8,6 +8,14 @@ Creative direction: Tower Window Recall assets.md. Production: OpenAI ImageGen, 
 
 The application contains one final PNG per asset. The app icon source is stored only in AppIcon.appiconset. It is not duplicated as an ordinary image set. Text, interactive signals, selection marks and game coordinates remain code-driven.
 
+## App icon refresh — 4 December 2026
+
+Replaced the existing icon using the built-in OpenAI ImageGen edit tool with the previous project icon as the sole input. The refreshed version preserves the blue tower, terracotta base and three luminous windows; polished gold trim, a ruby crown inset, two small gold coins and stronger lighting add the requested winning-game character. No external reference art was supplied to the generator. The generated 1254 × 1254 opaque RGB PNG was resized with macOS `sips` to the required 1024 × 1024; no rounded mask or alpha was added. This replacement was visually inspected as an asset, without building or running the application.
+
+Final replacement prompt:
+
+Use case: style-transfer. Asset type: iOS game app icon, exact 1024x1024 opaque RGB full-bleed square. Input image is the edit target. Refine this original blue and terracotta construction tower icon to feel a little more like a luxurious lucky-winning casual game, while preserving the recognizable single chunky blue tower silhouette, camera angle, terracotta base and exactly three warm luminous windows in their present positions. Make the gold roof crown and window frames rich polished gold with clean large bevels and strong cream highlights. Make the three windows glow warmly and brightly, gold light illuminating their frames. Add one tiny ruby jewel embedded in the gold crown and only two small floating gold coins beside the lower tower; tasteful and secondary. Sky-blue background transitions to deeper royal blue in the upper corners with a restrained golden halo behind the upper tower and a few small star glints. Saturated juicy high-end stylized 3D game art, strong blue/gold contrast, readable at tiny icon size, beautiful lighting, clean uncluttered composition. Keep the entire tower safely within the icon mask area. No text, numbers, 777, letters, logos, watermarks, cards, roulette, slot-machine chassis, people, border, rounded outer mask or transparent areas. Full square canvas fills all edges.
+
 ## Preparation and static inspection
 
 - 28 PNGs: 20 main assets (including AppIcon) and 8 UI assets.
@@ -19,13 +27,13 @@ The application contains one final PNG per asset. The app icon source is stored 
 - Final PNGs use RGB/sRGB channel interpretation with no Display P3 ICC profile.
 - Roof beacon was regenerated unlit; its transparent composite was visually inspected on the game sky color.
 - Blue button was edited from the gold button to keep a matching construction silhouette.
-- Image inspections cover source art and final static composites only. No app build, launch, simulator or runtime screenshot check was performed.
+- Image inspections cover source art and final static composites only. At asset-production time no app build, launch, simulator or runtime screenshot check was performed. Subsequent execution checks are recorded in Verification.md.
 
 ## Files
 
 | Asset | Pixels | Mode | SHA-256 |
 |---|---|---|---|
-| `wr_app_icon` | 1024 × 1024 | RGB | `ed878b834fc74eaad46395e6a6b205c28bf7a224b39ccbdbbc828490236479ae` |
+| `wr_app_icon` | 1024 × 1024 | RGB | `fabd42014c080c6c918e18d43182298618d3b3d702a844e1d7d6a4aa2b0a926b` |
 | `wr_tower_emblem` | 900 × 420 | RGBA | `c99628f1b415a0d5aa0aa753500a39b0e25cf28973b51e160ef0087c607901dc` |
 | `wr_background_01` | 1290 × 2796 | RGB | `ecc6e637db3a376f87a7f8c5d8ad72273ec37c8db96e42b935b530d81005e504` |
 | `wr_background_02` | 1290 × 2796 | RGB | `a9914b7fd470430908aa000a7ec01c29807a38e71f63b841c401d2b42c4c1e03` |

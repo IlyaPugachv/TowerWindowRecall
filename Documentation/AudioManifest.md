@@ -21,4 +21,4 @@ All effects are CAF LPCM, signed 16-bit, 48,000 Hz, mono. Peak normalization is 
 
 Prefix: `wr_sfx_`, extension `.caf`.
 
-`wr_music_tower_yard.caf`: original five-part harmonic cycle with wooden plucks, light metallic melody and soft bass. 100 BPM, 20 bars in 4/4, exactly 48 seconds / 2,304,000 frames per channel, stereo 16-bit LPCM at 48 kHz. Source peak -6.2 dBFS, runtime gain -23 dB. Note tails are folded across the sample boundary for cyclic continuity. No playback audition has been performed under the current no-run/no-audio-verification instruction.
+`wr_music_tower_yard.caf`: original five-part harmonic cycle with wooden plucks, light metallic melody and soft bass. 100 BPM, 20 bars in 4/4, exactly 48 seconds / 2,304,000 frames per channel, stereo 16-bit LPCM at 48 kHz. Source peak -6.2 dBFS, runtime gain -23 dB. Note tails are folded across the sample boundary for cyclic continuity. Playback audition has not been performed. Follow-up simulator tests run with device output muted; see Verification.md for the execution scope.

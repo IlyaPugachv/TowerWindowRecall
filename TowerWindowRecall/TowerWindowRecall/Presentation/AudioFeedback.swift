@@ -24,59 +24,44 @@ final class AudioFeedback {
             return pow(10, decibels / 20)
         }
     }
-    private var pool: [Event: [AVAudioPlayer]] = [:]
-    private var music: AVAudioPlayer?
-    private var soundEnabled = true
-    private var musicEnabled = false
+    private let playback = AudioPlayback()
+    private var prepared = false
     private var hapticsEnabled = true
     private var active = true
-    private var observing = false
-    private var fadeTask: Task<Void, Never>?
+    private var interrupted = false
     private var interruptionObserver: NSObjectProtocol?
     private init() {
         interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
-            let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            Task { @MainActor in
+            guard let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+            Task { @MainActor [weak self] in
                 guard let self else { return }
-                if type == AVAudioSession.InterruptionType.began.rawValue { self.setActive(false) }
-                else { self.setActive(UIApplication.shared.applicationState == .active) }
+                switch type {
+                case .began:
+                    self.interrupted = true
+                case .ended:
+                    self.interrupted = false
+                    self.active = UIApplication.shared.applicationState == .active
+                @unknown default:
+                    return
+                }
+                self.playback.setActive(self.active && !self.interrupted)
             }
         }
     }
-    func prepare() {
-        guard pool.isEmpty else { return }
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
-        for event in Event.allCases {
-            guard let url = resource("wr_sfx_" + event.rawValue) else { continue }
-            pool[event] = (0..<3).compactMap { _ in
-                guard let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
-                player.volume = event.gain
-                player.prepareToPlay()
-                return player
-            }
-        }
-        if let url = resource("wr_music_tower_yard") {
-            music = try? AVAudioPlayer(contentsOf: url)
-            music?.numberOfLoops = -1
-            music?.volume = 0
-            music?.prepareToPlay()
-        }
-    }
-    private func resource(_ name: String) -> URL? {
-        Bundle.main.url(forResource: name, withExtension: "caf") ?? Bundle.main.url(forResource: name, withExtension: "caf", subdirectory: "Resources/Audio") ?? Bundle.main.url(forResource: name, withExtension: "caf", subdirectory: "Audio")
+    func prepare() async {
+        guard !prepared else { return }
+        await playback.prepare(events: Event.allCases.map { (name: $0.rawValue, gain: $0.gain) })
+        prepared = true
     }
     func configure(_ settings: GameSettings) {
-        soundEnabled = settings.soundEffects
-        musicEnabled = settings.music
         hapticsEnabled = settings.haptics
-        if !soundEnabled { stopEffects() }
-        updateMusic()
+        playback.configure(soundEnabled: settings.soundEffects, musicEnabled: settings.music)
     }
     func play(_ event: Event) {
-        guard active, soundEnabled else { return }
-        guard let players = pool[event], let player = players.first(where: { !$0.isPlaying }) else { return }
-        player.currentTime = 0
-        player.play()
+        // Do not queue taps made during loading for playback after preparation.
+        guard prepared, active, !interrupted else { return }
+        playback.play(event.rawValue)
     }
     func semantic(_ name: String) {
         let raw = name.replacingOccurrences(of: "wr_sfx_", with: "").replacingOccurrences(of: ".caf", with: "")
@@ -84,27 +69,114 @@ final class AudioFeedback {
     }
 
     func selection() {
-        guard active, hapticsEnabled else { return }
+        guard active, !interrupted, hapticsEnabled else { return }
         UISelectionFeedbackGenerator().selectionChanged()
     }
     func impact(success: Bool) {
-        guard active, hapticsEnabled else { return }
+        guard active, !interrupted, hapticsEnabled else { return }
         UINotificationFeedbackGenerator().notificationOccurred(success ? .success : .warning)
     }
-    func setObserving(_ value: Bool) { observing = value; updateMusic() }
+    func setObserving(_ value: Bool) { playback.setObserving(value) }
     func setActive(_ value: Bool) {
         active = value
-        if !value { suspend() } else { updateMusic() }
+        playback.setActive(value && !interrupted)
     }
-    func stopEffects() { for players in pool.values { players.forEach { $0.stop() } } }
-    func suspend() {
-        fadeTask?.cancel()
-        stopEffects()
+    func stopEffects() { playback.stopEffects() }
+    func suspend() { playback.suspend() }
+}
+
+/// AVAudioSession and AVAudioPlayer may synchronously acquire/release audio hardware.
+/// All mutable state and every player access are confined to this serial queue;
+/// only Sendable values cross it. UIKit feedback remains in the MainActor facade.
+private final class AudioPlayback: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "TowerWindowRecall.audio", qos: .userInitiated)
+    private var prepared = false
+    private var pool: [String: [AVAudioPlayer]] = [:]
+    private var music: AVAudioPlayer?
+    private var soundEnabled = true
+    private var musicEnabled = false
+    private var active = true
+    private var observing = false
+    private var fadeGeneration: UInt64 = 0
+
+    func prepare(events: [(name: String, gain: Float)]) async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                defer { continuation.resume() }
+                guard !self.prepared else { return }
+                try? AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers])
+                for event in events {
+                    guard let url = self.resource("wr_sfx_" + event.name) else { continue }
+                    self.pool[event.name] = (0..<3).compactMap { _ in
+                        guard let player = try? AVAudioPlayer(contentsOf: url) else { return nil }
+                        player.volume = event.gain
+                        player.prepareToPlay()
+                        return player
+                    }
+                }
+                if let url = self.resource("wr_music_tower_yard") {
+                    self.music = try? AVAudioPlayer(contentsOf: url)
+                    self.music?.numberOfLoops = -1
+                    self.music?.volume = 0
+                    self.music?.prepareToPlay()
+                }
+                self.prepared = true
+            }
+        }
+    }
+
+    func configure(soundEnabled: Bool, musicEnabled: Bool) {
+        queue.async {
+            self.soundEnabled = soundEnabled
+            self.musicEnabled = musicEnabled
+            if !soundEnabled { self.stopEffectsOnQueue() }
+            self.updateMusicOnQueue()
+        }
+    }
+
+    func play(_ name: String) {
+        queue.async {
+            guard self.prepared, self.active, self.soundEnabled,
+                  let players = self.pool[name], let player = players.first(where: { !$0.isPlaying }) else { return }
+            player.currentTime = 0
+            player.play()
+        }
+    }
+
+    func setObserving(_ value: Bool) {
+        queue.async {
+            self.observing = value
+            self.updateMusicOnQueue()
+        }
+    }
+
+    func setActive(_ value: Bool) {
+        queue.async {
+            self.active = value
+            if value { self.updateMusicOnQueue() } else { self.suspendOnQueue() }
+        }
+    }
+
+    func stopEffects() { queue.async { self.stopEffectsOnQueue() } }
+    func suspend() { queue.async { self.suspendOnQueue() } }
+
+    private func resource(_ name: String) -> URL? {
+        Bundle.main.url(forResource: name, withExtension: "caf") ?? Bundle.main.url(forResource: name, withExtension: "caf", subdirectory: "Resources/Audio") ?? Bundle.main.url(forResource: name, withExtension: "caf", subdirectory: "Audio")
+    }
+
+    private func stopEffectsOnQueue() {
+        for players in pool.values { players.forEach { $0.stop() } }
+    }
+
+    private func suspendOnQueue() {
+        fadeGeneration &+= 1
+        stopEffectsOnQueue()
         music?.pause()
         music?.volume = 0
     }
-    private func updateMusic() {
-        fadeTask?.cancel()
+
+    private func updateMusicOnQueue() {
+        fadeGeneration &+= 1
         let shouldPlay = active && musicEnabled && !observing
         guard let music else { return }
         if shouldPlay {
@@ -112,10 +184,10 @@ final class AudioFeedback {
             music.setVolume(pow(10, -23.0 / 20), fadeDuration: 0.26)
         } else {
             music.setVolume(0, fadeDuration: 0.22)
-            fadeTask = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(220))
-                guard !Task.isCancelled else { return }
-                self?.music?.pause()
+            let generation = fadeGeneration
+            queue.asyncAfter(deadline: .now() + .milliseconds(220)) { [weak self] in
+                guard let self, self.fadeGeneration == generation else { return }
+                self.music?.pause()
             }
         }
     }

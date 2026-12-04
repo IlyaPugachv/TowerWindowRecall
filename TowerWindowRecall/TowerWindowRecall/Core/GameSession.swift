@@ -17,6 +17,7 @@ final class GameSession {
     private(set) var studyProgress: Double = 0
     private(set) var latestTappedCell: Int?
     private(set) var guidedAnnouncementInProgress = false
+    private(set) var guidedAnnouncementNeedsRetry = false
     let practiceConfiguration: PracticeConfiguration?
     var onFeedback: ((String) -> Void)?
     @ObservationIgnored private unowned let app: GameAppModel
@@ -31,6 +32,8 @@ final class GameSession {
     @ObservationIgnored private var requiresFreshPattern = false
     @ObservationIgnored private var announcementObserver: NSObjectProtocol?
     @ObservationIgnored private var voiceOverObserver: NSObjectProtocol?
+    @ObservationIgnored private var guidedAnnouncementToken = UUID()
+    @ObservationIgnored private var guidedAnnouncementTask: Task<Void, Never>?
     @ObservationIgnored private var saveInFlight = false
 
     init(app: GameAppModel, mode: GameMode, levelID: String? = nil, pattern: Pattern, practiceConfiguration: PracticeConfiguration? = nil) {
@@ -203,31 +206,81 @@ final class GameSession {
         beginRecall()
     }
     func nextGuidedSignal() {
-        guard phase == .studying && pattern.guided && pattern.rule == .sequence && !guidedAnnouncementInProgress else { return }
+        guard phase == .studying && pattern.guided && pattern.rule == .sequence,
+              !guidedAnnouncementInProgress && !guidedAnnouncementNeedsRetry else { return }
         if studyStep + 1 < pattern.sequence.count {
             studyStep += 1
             visibleCells = [pattern.sequence[studyStep]]
             announceGuidedSignal()
         } else { beginRecall() }
     }
+    func repeatGuidedSignal() {
+        guard phase == .studying && pattern.guided && pattern.rule == .sequence,
+              guidedAnnouncementNeedsRetry && !guidedAnnouncementInProgress else { return }
+        announceGuidedSignal()
+    }
     private func announceGuidedSignal() {
-        guard UIAccessibility.isVoiceOverRunning else { return }
-        guidedAnnouncementInProgress = true
-        if let announcementObserver { NotificationCenter.default.removeObserver(announcementObserver) }
-        let announcement = "Step \(studyStep + 1) of \(pattern.sequence.count). \(pattern.grid.coordinate(pattern.sequence[studyStep]))."
-        announcementObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.announcementDidFinishNotification, object: nil, queue: .main) { [weak self] notification in
-            guard let completed = notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey] as? String,
-                  completed == announcement else { return }
-            Task { @MainActor in self?.guidedAnnouncementInProgress = false }
+        guard phase == .studying && pattern.guided && pattern.rule == .sequence && app.isActive else { return }
+        guard UIAccessibility.isVoiceOverRunning else {
+            guidedAnnouncementInProgress = false
+            guidedAnnouncementNeedsRetry = false
+            return
         }
+        guidedAnnouncementInProgress = true
+        // Keep the retry control and its explanation in the accessibility tree
+        // so starting speech does not invalidate VoiceOver's focused element.
+        guidedAnnouncementTask?.cancel()
+        if let announcementObserver { NotificationCenter.default.removeObserver(announcementObserver) }
+        announcementObserver = nil
+        let token = UUID()
+        guidedAnnouncementToken = token
+        let roundGeneration = generation
+        let announcedStep = studyStep
+        let announcement = "Step \(studyStep + 1) of \(pattern.sequence.count). \(pattern.grid.coordinate(pattern.sequence[studyStep]))."
         if voiceOverObserver == nil {
             voiceOverObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                Task { @MainActor in
-                    if !UIAccessibility.isVoiceOverRunning { self?.guidedAnnouncementInProgress = false }
+                Task { @MainActor [weak self] in
+                    guard let self, self.generation == roundGeneration, self.phase == .studying,
+                          !UIAccessibility.isVoiceOverRunning else { return }
+                    self.guidedAnnouncementTask?.cancel()
+                    self.guidedAnnouncementTask = nil
+                    self.guidedAnnouncementToken = UUID()
+                    if let observer = self.announcementObserver { NotificationCenter.default.removeObserver(observer) }
+                    self.announcementObserver = nil
+                    self.guidedAnnouncementInProgress = false
+                    self.guidedAnnouncementNeedsRetry = false
                 }
             }
         }
-        announce(announcement)
+        guidedAnnouncementTask = Task { [weak self] in
+            // Let SwiftUI publish the signal, disabled controls and button-release
+            // animation before queueing speech behind the current VoiceOver focus.
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            guard let self, self.generation == roundGeneration,
+                  self.guidedAnnouncementToken == token, self.phase == .studying,
+                  self.studyStep == announcedStep, self.app.isActive,
+                  UIAccessibility.isVoiceOverRunning else { return }
+            self.guidedAnnouncementTask = nil
+            self.postGuidedAnnouncement(announcement, token: token, roundGeneration: roundGeneration, step: announcedStep)
+        }
+    }
+    private func postGuidedAnnouncement(_ announcement: String, token: UUID, roundGeneration: UUID, step: Int) {
+        announcementObserver = NotificationCenter.default.addObserver(forName: UIAccessibility.announcementDidFinishNotification, object: nil, queue: .main) { [weak self] notification in
+            let value = notification.userInfo?[UIAccessibility.announcementStringValueUserInfoKey]
+            guard let completed = (value as? String) ?? (value as? NSAttributedString)?.string,
+                  completed == announcement else { return }
+            let succeeded = notification.userInfo?[UIAccessibility.announcementWasSuccessfulUserInfoKey] as? Bool ?? false
+            Task { @MainActor [weak self] in
+                guard let self, self.generation == roundGeneration,
+                      self.guidedAnnouncementToken == token, self.phase == .studying,
+                      self.studyStep == step, self.guidedAnnouncementInProgress else { return }
+                if let observer = self.announcementObserver { NotificationCenter.default.removeObserver(observer) }
+                self.announcementObserver = nil
+                self.guidedAnnouncementInProgress = false
+                self.guidedAnnouncementNeedsRetry = !succeeded && UIAccessibility.isVoiceOverRunning
+            }
+        }
+        announce(announcement, queued: true)
     }
     private func beginRecall() {
         visibleCells = []
@@ -378,10 +431,13 @@ final class GameSession {
             pausedPhase = previous == .recalling ? .recalling : .ready
             if previous == .recalling { persistAnswer() }
         }
-        phase = .paused
+        // The scene mask covers the board while inactive. Interrupted study returns
+        // to Ready without an extra Resume step; a saved answer still requires Resume.
+        // A manual pause always keeps its explicit pause menu.
+        phase = interruption && pausedPhase == .ready ? .ready : .paused
         emit("stop_effects")
         emit("music_menu")
-        announce("Paused. The pattern is hidden.")
+        if phase == .paused { announce("Paused. The pattern is hidden.") }
     }
     func resume() {
         guard phase == .paused && app.isActive else { return }
@@ -434,17 +490,21 @@ final class GameSession {
         clearAnnouncement()
         emit("stop_effects")
     }
-    private func announce(_ text: String) {
+    private func announce(_ text: String, queued: Bool = false) {
         guard UIAccessibility.isVoiceOverRunning && app.isActive else { return }
-        let announcement = NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: false])
+        let announcement = NSAttributedString(string: text, attributes: [.accessibilitySpeechQueueAnnouncement: queued])
         UIAccessibility.post(notification: .announcement, argument: announcement)
     }
     private func clearAnnouncement() {
+        guidedAnnouncementTask?.cancel()
+        guidedAnnouncementTask = nil
         if let announcementObserver { NotificationCenter.default.removeObserver(announcementObserver) }
         announcementObserver = nil
         if let voiceOverObserver { NotificationCenter.default.removeObserver(voiceOverObserver) }
         voiceOverObserver = nil
+        guidedAnnouncementToken = UUID()
         guidedAnnouncementInProgress = false
+        guidedAnnouncementNeedsRetry = false
         if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: "") }
     }
 }
