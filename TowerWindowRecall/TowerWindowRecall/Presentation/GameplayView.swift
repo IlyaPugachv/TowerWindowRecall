@@ -164,7 +164,8 @@ struct GameplayView: View {
                 .accessibilityHint("Pause this round and open game options")
                 .disabled(session.phase == .saving || session.phase == .evaluating)
             VStack(alignment: .leading, spacing: 2) {
-                Text(session.mode.title).font(.caption.bold())
+                Text(session.mode == .daily ? "\(session.mode.title) · \(session.title)" : session.mode.title)
+                    .font(.caption.bold())
                 Text(session.levelID.map { "\($0) · \(pattern.rule.shortTitle)" } ?? pattern.rule.shortTitle).font(.headline)
                 if typeSize.isAccessibilitySize, let stability = session.stability {
                     StabilityMeter(value: stability).padding(6).background(Palette.navy, in: Capsule())

@@ -61,7 +61,7 @@ struct SettingsView: View {
         .confirmationDialog("Reset All Data?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Delete All Local Data", role: .destructive) { reset() }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("This permanently removes campaign floors and stars, stability, all attempts and runs, records, settings, and introduction progress from this device.") }
+        } message: { Text("This permanently removes campaign floors and stars, stability, daily blueprints, all attempts and runs, records, settings, and introduction progress from this device.") }
         .sheet(isPresented: $showHowTo) {
             HowToPlayView { openGuidedPractice() }
         }
@@ -127,7 +127,12 @@ struct AboutView: View {
                     Text("Version \(version) (\(build))").font(.subheadline.monospacedDigit())
                     Text("Build a skyline one remembered pattern at a time. Thirty handcrafted challenges, three ways to remember, and a tower that grows with you.")
                     Text("Stored on your device").font(.headline)
-                    Text("Campaign progress, settings, records, and recent attempts are stored in one local save. The game has no account, ads, purchases, analytics, or network features. Reset All Data removes this local save's contents.")
+                    Text("Daily Blueprint downloads a shared challenge for the day. Once downloaded, you can play it offline. Campaign, Practice, and Endless Tower also work offline. Progress and settings are saved on this device. Reset All Data clears your progress and the downloaded blueprint.")
+                    Text("The game has no account, ads, purchases, or analytics.")
+                    Text("Each daily window pattern is adapted from the moves in the Lichess daily puzzle.")
+                    if let database = URL(string: "https://database.lichess.org/#puzzles") {
+                        Link("Lichess open puzzle database", destination: database)
+                    }
                     Text("Art & sound credits").font(.headline)
                     Text("Original artwork created for Tower Window Recall with OpenAI ImageGen. Original synthesized sound effects and music were created for this project. No third-party recordings or stock image packs are bundled. These project resources require no in-app attribution to an external stock provider.")
                     Text("System typefaces and SF Symbols are provided by Apple and used under Apple's platform terms.").font(.footnote)

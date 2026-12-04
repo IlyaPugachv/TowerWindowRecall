@@ -67,6 +67,11 @@ actor ProgressStore {
             archive.activeRoundDraft = draft
             if starting {
                 archive.pendingResultPresentation = nil
+                if draft.mode == .daily {
+                    guard let daily = draft.daily, !archive.hasCompletedBlueprint(day: daily.day, sourceID: daily.sourceID) else {
+                        throw StoreError.staleRound
+                    }
+                }
                 if draft.mode == .endless, var run = archive.endlessRun {
                     guard run.runID == draft.runID && run.status == .active else { throw StoreError.staleRound }
                     run.lastPatterns[draft.pattern.configurationKey] = draft.pattern
@@ -141,6 +146,14 @@ actor ProgressStore {
                 archive.endlessRun = run
             case .practice:
                 result.streak = staged.success ? practiceStreak + 1 : 0
+            case .daily:
+                guard let daily = staged.daily, daily == archive.activeRoundDraft?.daily,
+                      !archive.hasCompletedBlueprint(day: daily.day, sourceID: daily.sourceID) else { throw StoreError.staleRound }
+                if staged.success {
+                    var completed = archive.completedBlueprints ?? [:]
+                    completed[daily.day] = daily.sourceID
+                    archive.completedBlueprints = completed
+                }
             }
             archive.appliedRoundIDs.insert(staged.roundID)
             archive.attempts.append(result)
@@ -195,10 +208,18 @@ actor ProgressStore {
         }
         for result in saved.attempts + [saved.pendingResultPresentation].compactMap({ $0 }) {
             guard result.accuracy.isFinite && (0...100).contains(result.accuracy) else { throw StoreError.invalidArchive }
+            guard (result.mode == .daily) == (result.daily != nil) else { throw StoreError.invalidArchive }
+            if let daily = result.daily, result.success, saved.completedBlueprints?[daily.day] != daily.sourceID {
+                throw StoreError.invalidArchive
+            }
             try PatternGenerator.validate(result.pattern)
         }
         if let draft = saved.activeRoundDraft {
             try PatternGenerator.validate(draft.pattern)
+            guard (draft.mode == .daily) == (draft.daily != nil) else { throw StoreError.invalidArchive }
+            if let daily = draft.daily, saved.hasCompletedBlueprint(day: daily.day, sourceID: daily.sourceID) {
+                throw StoreError.invalidArchive
+            }
             guard draft.mode == .practice || !draft.pattern.guided else { throw StoreError.invalidArchive }
             if draft.mode == .campaign {
                 guard let levelID = draft.levelID,

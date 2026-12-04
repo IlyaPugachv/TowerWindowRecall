@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class GameAppModel {
+    let dailyFeed = DailyBlueprintFeed()
     private(set) var catalog: ContentCatalog?
     private(set) var archive = AppArchive()
     private(set) var session: GameSession?
@@ -67,7 +68,7 @@ final class GameAppModel {
             practiceSessionConfiguration = draft.practiceConfiguration
             if draft.phase == .recalling || draft.phase == .paused || draft.phase == .evaluating || draft.phase == .saving || draft.phase == .saveFailed {
                 restored.restorePausedAnswer()
-            } else {
+            } else if draft.mode != .daily || draft.phase != .ready {
                 restored.restoreInterruptedStudy()
             }
         }
@@ -222,6 +223,39 @@ final class GameAppModel {
         } catch { message = error.localizedDescription }
     }
 
+    func isDailyCompleted(_ blueprint: DailyBlueprint) -> Bool {
+        archive.hasCompletedBlueprint(day: blueprint.day, sourceID: blueprint.sourceID)
+    }
+
+    func startDaily(_ blueprint: DailyBlueprint) async {
+        guard !isNavigating, !isDailyCompleted(blueprint) else { return }
+        if let session {
+            guard session.mode == .daily, session.phase == .result, session.result?.success == false,
+                  session.daily?.day == blueprint.day, session.daily?.sourceID == blueprint.sourceID else { return }
+        }
+        do {
+            try blueprint.validate()
+        } catch {
+            message = "This blueprint could not be opened."
+            return
+        }
+        isNavigating = true
+        defer { isNavigating = false }
+        await flushWrites()
+        guard blueprint.day == DailyBlueprint.dayKey(for: Date()) else {
+            message = "This blueprint has ended. Open Tower Yard for the new day."
+            return
+        }
+        let daily = DailyBlueprintInfo(day: blueprint.day, title: blueprint.title, sourceID: blueprint.sourceID)
+        let draft = RoundDraft(roundID: UUID(), mode: .daily, phase: .ready, pattern: blueprint.pattern,
+                               answer: PlayerAnswer(), daily: daily)
+        do {
+            adopt(try await store.saveDraft(draft, starting: true))
+            session?.cancel()
+            session = GameSession(app: self, draft: draft)
+        } catch { message = error.localizedDescription }
+    }
+
     func finishOnboarding() async { _ = await changeArchive { $0.onboardingCompleted = true } }
     func updateSettings(_ settings: GameSettings) async {
         // The view applies feedback immediately; the archive remains the confirmed source of truth.
@@ -273,6 +307,7 @@ final class GameAppModel {
         await flushWrites()
         do {
             let initial = try await store.reset()
+            dailyFeed.reset()
             generation = UUID()
             pendingRivetDismissals.removeAll()
             session?.cancel()

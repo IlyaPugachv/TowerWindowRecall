@@ -4,6 +4,7 @@ struct TowerYardView: View {
     var app: GameAppModel
     var onNavigate: (AppRoute) -> Void
     var isFrontmost = true
+    @Environment(\.scenePhase) private var scenePhase
     @State private var showEndlessLock = false
     @State private var confirmNewRun = false
     @State private var starting = false
@@ -21,6 +22,10 @@ struct TowerYardView: View {
         isFrontmost && app.session == nil && !starting && !showEndlessLock && !confirmNewRun
     }
 
+    private var dailyFeedVisible: Bool {
+        isFrontmost && app.session == nil && scenePhase == .active
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 740
@@ -34,6 +39,7 @@ struct TowerYardView: View {
                 towerScene
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(-1)
+                dailyBlueprintRow
                 ConstructionButton(primaryTitle, systemImage: "arrow.up.right", rivetStep: .yard) { continueCampaign() }
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .disabled(starting)
@@ -49,6 +55,9 @@ struct TowerYardView: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
         .background { SceneBackground(district: district) }
+        .task(id: dailyFeedVisible) {
+            if dailyFeedVisible { await app.dailyFeed.observe() }
+        }
         .foregroundStyle(Palette.navy)
         .rivetTour(step: canShowTour ? .yard : nil, app: app,
                    message: "Tap \(primaryTitle) to open your campaign. Each new floor starts with a window pattern.")
@@ -108,6 +117,65 @@ struct TowerYardView: View {
                 .background(Palette.cream, in: Capsule())
                 .overlay(Capsule().strokeBorder(Palette.gold, lineWidth: 2))
         }
+    }
+
+    @ViewBuilder private var dailyBlueprintRow: some View {
+        if let blueprint = app.dailyFeed.current {
+            let completed = app.isDailyCompleted(blueprint)
+            if completed {
+                dailyRow(subtitle: blueprint.title, action: "Completed", symbol: "checkmark")
+            } else {
+                Button {
+                    guard !starting else { return }
+                    app.finishRivetStep(.yard)
+                    starting = true
+                    Task { await app.startDaily(blueprint); starting = false }
+                } label: {
+                    dailyRow(subtitle: blueprint.title, action: "Play", symbol: "play.fill")
+                }
+                .buttonStyle(.plain)
+                .disabled(starting)
+            }
+        } else if app.dailyFeed.state == .waiting {
+            dailyRow(subtitle: "Waiting for the next update", action: nil, symbol: nil)
+        } else if app.dailyFeed.state == .unavailable {
+            Button {
+                Task { await app.dailyFeed.refresh() }
+            } label: {
+                dailyRow(subtitle: "Today's plan is unavailable", action: "Retry", symbol: "arrow.clockwise")
+            }
+            .buttonStyle(.plain)
+        } else {
+            dailyRow(subtitle: "Checking today's plan…", action: nil, symbol: nil)
+        }
+    }
+
+    private func dailyRow(subtitle: String, action: String?, symbol: String?) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "calendar")
+                .font(.title3.bold())
+                .foregroundStyle(Palette.gold)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Daily Blueprint").font(.subheadline.bold())
+                Text(subtitle).font(.caption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let action, let symbol {
+                Label(action, systemImage: symbol)
+                    .font(.subheadline.bold())
+                    .foregroundStyle(Palette.gold)
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.85)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 5)
+        .frame(minHeight: 44)
+        .foregroundStyle(Palette.cream)
+        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 14))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var endlessPanel: some View {

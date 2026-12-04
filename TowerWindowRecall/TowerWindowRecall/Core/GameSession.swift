@@ -6,6 +6,7 @@ import UIKit
 final class GameSession {
     let mode: GameMode
     let levelID: String?
+    let daily: DailyBlueprintInfo?
     private(set) var pattern: Pattern
     private(set) var answer = PlayerAnswer()
     private(set) var phase: RoundPhase = .ready
@@ -36,15 +37,18 @@ final class GameSession {
     @ObservationIgnored private var guidedAnnouncementTask: Task<Void, Never>?
     @ObservationIgnored private var saveInFlight = false
 
-    init(app: GameAppModel, mode: GameMode, levelID: String? = nil, pattern: Pattern, practiceConfiguration: PracticeConfiguration? = nil) {
+    init(app: GameAppModel, mode: GameMode, levelID: String? = nil, pattern: Pattern,
+         practiceConfiguration: PracticeConfiguration? = nil, daily: DailyBlueprintInfo? = nil) {
         self.app = app
         self.mode = mode
         self.levelID = levelID
+        self.daily = daily
         self.pattern = pattern
         self.practiceConfiguration = practiceConfiguration
     }
     convenience init(app: GameAppModel, draft: RoundDraft) {
-        self.init(app: app, mode: draft.mode, levelID: draft.levelID, pattern: draft.pattern, practiceConfiguration: draft.practiceConfiguration)
+        self.init(app: app, mode: draft.mode, levelID: draft.levelID, pattern: draft.pattern,
+                  practiceConfiguration: draft.practiceConfiguration, daily: draft.daily)
         roundID = draft.roundID
         answer = draft.answer
         revision = draft.revision
@@ -66,7 +70,8 @@ final class GameSession {
             value.tempo = SequenceTempo.allCases.first { $0.pulseOnMs == result.pattern.pulseOnMs && $0.pulseGapMs == result.pattern.pulseGapMs } ?? .normal
             config = value
         }
-        self.init(app: app, mode: result.mode, levelID: result.levelID, pattern: result.pattern, practiceConfiguration: config)
+        self.init(app: app, mode: result.mode, levelID: result.levelID, pattern: result.pattern,
+                  practiceConfiguration: config, daily: result.daily)
         self.result = result
         roundID = result.roundID
         answer = result.answer
@@ -79,7 +84,7 @@ final class GameSession {
         switch mode {
         case .campaign: return levelID.flatMap { app.archive.activeCampaignBuilds[$0]?.stability }
         case .endless: return app.archive.endlessRun?.stability
-        case .practice: return nil
+        case .practice, .daily: return nil
         }
     }
     var canCheck: Bool { phase == .recalling && (pattern.rule != .sequence || answer.sequence.count == pattern.sequence.count) }
@@ -88,7 +93,7 @@ final class GameSession {
     var isGuided: Bool { pattern.guided }
     var hasUnsubmittedAnswer: Bool { phase == .recalling || (phase == .paused && pausedPhase == .recalling) }
     var sequenceFull: Bool { pattern.rule == .sequence && answer.sequence.count == pattern.sequence.count }
-    var title: String { levelID.flatMap { app.catalog?.level($0)?.title } ?? mode.title }
+    var title: String { daily?.title ?? levelID.flatMap { app.catalog?.level($0)?.title } ?? mode.title }
     var districtNumber: Int { pattern.difficultyBand }
     var selectedCount: Int { answer.count(for: pattern.rule) }
 
@@ -101,7 +106,8 @@ final class GameSession {
                    buildID: levelID.flatMap { app.archive.activeCampaignBuilds[$0]?.buildID },
                    runID: mode == .endless ? app.archive.endlessRun?.runID : nil,
                    phase: phase ?? self.phase, pattern: pattern, answer: answer,
-                   practiceConfiguration: practiceConfiguration, revision: revision, practiceStreak: app.practiceStreak)
+                   practiceConfiguration: practiceConfiguration, revision: revision, practiceStreak: app.practiceStreak,
+                   daily: daily)
     }
     private func persistAnswer() {
         revision += 1
@@ -386,7 +392,7 @@ final class GameSession {
             emit("wr_sfx_collapse")
             emit("haptic_warning")
         } else if !result.success {
-            emit("wr_sfx_stability_crack")
+            if mode != .daily { emit("wr_sfx_stability_crack") }
             emit("haptic_warning")
         } else {
             let buildsFloor = result.firstCompletion || mode == .endless
@@ -424,7 +430,7 @@ final class GameSession {
         clearAnnouncement()
         if previous == .studying || previous == .preparing {
             pausedPhase = .ready
-            requiresFreshPattern = mode != .campaign
+            requiresFreshPattern = mode == .endless || mode == .practice
             answer = PlayerAnswer()
             message = "Pattern interrupted. Start again when ready."
         } else {
@@ -454,12 +460,12 @@ final class GameSession {
     func restoreInterruptedStudy() {
         answer = PlayerAnswer()
         phase = .ready
-        requiresFreshPattern = mode != .campaign
+        requiresFreshPattern = mode == .endless || mode == .practice
         message = "Pattern interrupted. Start again when ready."
     }
     private func freshPattern() throws -> Pattern {
         switch mode {
-        case .campaign: return pattern
+        case .campaign, .daily: return pattern
         case .practice:
             guard let config = practiceConfiguration else { throw CatalogError.invalid("Practice configuration missing") }
             return try PatternGenerator.practice(config, previous: pattern)
@@ -478,6 +484,11 @@ final class GameSession {
             await app.startEndless(newRun: result.collapsed)
         case .practice:
             if let config = practiceConfiguration { await app.startPractice(config) }
+        case .daily:
+            if !result.success, let daily {
+                await app.startDaily(DailyBlueprint(day: daily.day, title: daily.title, pattern: pattern,
+                                                    sourceID: daily.sourceID))
+            }
         }
     }
     func cancel() {

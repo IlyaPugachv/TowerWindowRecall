@@ -117,9 +117,16 @@ struct GameResultView: View {
             }
             if let stability = result.remainingStability { StabilityMeter(value: stability).padding(8).background(Palette.navy, in: Capsule()) }
         case .practice: Text("Practice streak · \(result.streak)").font(.headline)
+        case .daily:
+            if let daily = result.daily {
+                Label(daily.title, systemImage: "calendar").font(.headline)
+                Text(result.success ? "Daily blueprint completed · \(daily.day)" : "Daily blueprint · \(daily.day)")
+                    .font(.subheadline)
+            }
         }
     }
     @ViewBuilder private var actions: some View {
+        let canRetryDaily = !result.success && result.daily?.day == DailyBlueprint.dayKey(for: Date())
         VStack(spacing: 10) {
             if !saved {
                 ConstructionButton("Try Saving Again") { session.retrySaving() }
@@ -155,12 +162,20 @@ struct GameResultView: View {
                         app.finishRivetStep(.result)
                         Task { await app.leaveSession(resetPracticeStreak: false); onNavigate(.practice) }
                     }
+                case .daily:
+                    if canRetryDaily {
+                        ConstructionButton("Try Again") { continueRound() }
+                    } else {
+                        ConstructionButton("Home") { exit() }
+                    }
                 }
                 ConstructionButton("Review", systemImage: "square.grid.3x3", secondary: true) {
                     app.finishRivetStep(.result)
                     review = true
                 }
-                ConstructionButton(result.mode == .campaign ? "Map" : "Home", secondary: true) { exit() }
+                if result.mode != .daily || canRetryDaily {
+                    ConstructionButton(result.mode == .campaign ? "Map" : "Home", secondary: true) { exit() }
+                }
             }
         }
     }

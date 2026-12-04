@@ -80,7 +80,7 @@ struct ContentView: View {
         .rivetTourHost(app: app)
         .confirmationDialog("Reset Local Data?", isPresented: $resetConfirmation, titleVisibility: .visible) {
             Button("Reset All Data", role: .destructive) { Task { await app.resetAllData(); if app.loadError == nil { await load(); path = [] } } }
-        } message: { Text("This deletes all campaign progress, stars, runs, history, and settings from this device.") }
+        } message: { Text("This deletes your tower, daily blueprints, runs, history, and settings from this device.") }
     }
     @ViewBuilder private func screen(_ route: AppRoute) -> some View {
         switch route {

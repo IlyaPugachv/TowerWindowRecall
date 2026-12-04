@@ -22,9 +22,16 @@ enum MemoryRule: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum GameMode: String, Codable, CaseIterable, Identifiable, Sendable {
-    case campaign, endless, practice
+    case campaign, endless, practice, daily
     var id: String { rawValue }
-    var title: String { switch self { case .campaign: "Campaign"; case .endless: "Endless Tower"; case .practice: "Practice" } }
+    var title: String {
+        switch self {
+        case .campaign: "Campaign"
+        case .endless: "Endless Tower"
+        case .practice: "Practice"
+        case .daily: "Daily Blueprint"
+        }
+    }
 }
 
 struct FacadeSize: Codable, Hashable, Identifiable, Sendable {
@@ -181,6 +188,11 @@ struct RunSummary: Codable, Identifiable, Sendable {
 enum RoundPhase: String, Codable, Sendable {
     case ready, preparing, studying, recalling, paused, evaluating, saving, saveFailed, result
 }
+struct DailyBlueprintInfo: Codable, Equatable, Sendable {
+    let day: String
+    let title: String
+    let sourceID: String
+}
 struct RoundDraft: Codable, Sendable {
     var roundID: UUID
     var mode: GameMode
@@ -193,6 +205,7 @@ struct RoundDraft: Codable, Sendable {
     var practiceConfiguration: PracticeConfiguration?
     var revision: Int = 0
     var practiceStreak: Int = 0
+    var daily: DailyBlueprintInfo?
 }
 
 struct AttemptResult: Codable, Identifiable, Sendable {
@@ -212,6 +225,7 @@ struct AttemptResult: Codable, Identifiable, Sendable {
     let missedCells: [Int]
     let extraCells: [Int]
     let correctSteps: Int
+    var daily: DailyBlueprintInfo?
     var remainingStability: Int?
     var starsAwarded: Int = 0
     var bestStars: Int = 0
@@ -254,6 +268,8 @@ struct AppArchive: Codable, Sendable {
     var pendingResultPresentation: AttemptResult?
     // Receipts outlive the bounded history, so trimming never permits reapplication.
     var appliedRoundIDs: Set<UUID> = []
+    // Kept separately from the capped attempt history. Older archives have no daily entries.
+    var completedBlueprints: [String: String]?
     var practiceConfigurations: [String: PracticeConfiguration] = [:]
     var practiceLastPatterns: [String: Pattern] = [:]
     var lastHistoryRule: MemoryRule = .recall
@@ -261,6 +277,10 @@ struct AppArchive: Codable, Sendable {
     var stars: Int { campaignProgress.values.reduce(0) { $0 + $1.bestStars } }
     var endlessUnlocked: Bool { (campaignProgress["L06"]?.bestStars ?? 0) > 0 }
     var currentLevelID: String { String(format: "L%02d", min(30, floors + 1)) }
+    func hasCompletedBlueprint(day: String, sourceID: String) -> Bool {
+        guard let completedBlueprints else { return false }
+        return completedBlueprints[day] != nil || completedBlueprints.values.contains(sourceID)
+    }
     func bestStars(for levelID: String) -> Int { campaignProgress[levelID]?.bestStars ?? 0 }
     func isUnlocked(_ levelID: String) -> Bool {
         guard let number = Int(levelID.dropFirst()), (1...30).contains(number) else { return false }

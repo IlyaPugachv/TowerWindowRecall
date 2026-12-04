@@ -161,6 +161,7 @@ struct HistoryView: View {
                     }
                     Text(attempt.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
                     Text("\(attempt.mode.title)\(attempt.levelID.map { " · \($0)" } ?? "") · \(attempt.rule.shortTitle)").font(.subheadline)
+                    if let daily = attempt.daily { Text(daily.title).font(.subheadline.bold()) }
                     Text("\(attempt.pattern.grid.title) · \(attempt.pattern.signalCount) \(attempt.rule == .sequence ? "steps" : "targets") · \(attempt.pattern.timingTitle)").font(.caption)
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -205,6 +206,7 @@ private struct ArchivedAttemptView: View {
                     Text(result.title).font(.system(.largeTitle, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
                     Text("\(result.roundedAccuracy)%").font(.system(.largeTitle, design: .rounded, weight: .heavy)).monospacedDigit()
                     Text("\(result.mode.title) · \(result.rule.title)").font(.headline)
+                    if let daily = result.daily { Text("\(daily.title) · \(daily.day)").font(.subheadline) }
                     Text(result.date.formatted(date: .abbreviated, time: .shortened)).font(.subheadline)
                     Text("\(result.pattern.grid.title) · \(result.pattern.timingTitle)")
                     if let level = result.levelID { Text("Level \(level.dropFirst())") }

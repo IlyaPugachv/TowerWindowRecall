@@ -123,6 +123,7 @@ struct AttemptEvaluator {
         return AttemptResult(roundID: draft.roundID, buildID: draft.buildID, runID: draft.runID,
                              date: date, mode: draft.mode, levelID: draft.levelID, contentVersion: contentVersion,
                              pattern: pattern, answer: answer, success: success, accuracy: accuracy,
-                             correctCells: correct, missedCells: missed, extraCells: extra, correctSteps: steps)
+                             correctCells: correct, missedCells: missed, extraCells: extra, correctSteps: steps,
+                             daily: draft.daily)
     }
 }
