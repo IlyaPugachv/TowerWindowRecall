@@ -176,12 +176,13 @@ private struct RivetReporter: View {
 private struct RivetHost: ViewModifier {
     let app: GameAppModel
     @State private var spotlight = RivetSpotlight()
+    @Environment(\.isYardAlertPresented) private var isYardAlertPresented
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
-        let activeTip = scenePhase == .active ? spotlight.tip : nil
+        let activeTip = scenePhase == .active && !isYardAlertPresented ? spotlight.tip : nil
         let screen = content
             .environment(spotlight)
             .overlay {

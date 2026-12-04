@@ -21,18 +21,21 @@ struct SceneBackground: View {
     var paused = false
     var motionSpeed = 1.0
     var artwork: String? = nil
+    var showsYardMotion = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let asset = artwork ?? DistrictDefinition.backgroundAssetID(for: min(5, max(1, district)))
+        let backgroundDistrict = min(5, max(1, district))
+        let asset = artwork ?? DistrictDefinition.backgroundAssetID(for: backgroundDistrict)
         GeometryReader { proxy in
             if reduceTransparency {
                 Palette.night
             } else {
                 DistrictBackdrop(asset: asset, speed: motionSpeed,
-                                 moving: animated && scenePhase == .active && !paused && !reduceMotion)
+                                 moving: animated && scenePhase == .active && !paused && !reduceMotion,
+                                 yardDistrict: showsYardMotion ? backgroundDistrict : nil)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
@@ -73,13 +76,14 @@ struct ConstructionButton: View {
 }
 struct ConstructionButtonStyle: ButtonStyle {
     var secondary = false
+    var destructive = false
     var rivetStep: RivetStep?
     var usesGoldArtwork = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(secondary ? Color.white : Palette.navy)
+            .foregroundStyle(secondary || destructive ? Color.white : Palette.navy)
             .background { face }
             .rivetTarget(rivetStep) { face }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
@@ -101,9 +105,15 @@ struct ConstructionButtonStyle: ButtonStyle {
 
     private var gradientFace: some View {
         let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-        let top = secondary ? Color(red: 0.11, green: 0.39, blue: 0.68) : Color(red: 1.0, green: 0.86, blue: 0.42)
-        let base = secondary ? Color(red: 0.06, green: 0.27, blue: 0.51) : Color(red: 0.96, green: 0.61, blue: 0.12)
-        return shape.fill(LinearGradient(colors: [top, base], startPoint: .top, endPoint: .bottom))
+        let colors: [Color]
+        if destructive {
+            colors = [Color(red: 0.61, green: 0.22, blue: 0.17), Color(red: 0.39, green: 0.11, blue: 0.10)]
+        } else if secondary {
+            colors = [Color(red: 0.11, green: 0.39, blue: 0.68), Color(red: 0.06, green: 0.27, blue: 0.51)]
+        } else {
+            colors = [Color(red: 1.0, green: 0.86, blue: 0.42), Color(red: 0.96, green: 0.61, blue: 0.12)]
+        }
+        return shape.fill(LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom))
             .overlay {
                 shape.strokeBorder(Palette.navy, lineWidth: 1)
             }

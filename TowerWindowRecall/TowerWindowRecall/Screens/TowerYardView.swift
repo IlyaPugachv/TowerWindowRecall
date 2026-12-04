@@ -4,10 +4,10 @@ struct TowerYardView: View {
     var app: GameAppModel
     var onNavigate: (AppRoute) -> Void
     var isFrontmost = true
+    @Environment(\.presentYardAlert) private var presentYardAlert
+    @Environment(\.isYardAlertPresented) private var isYardAlertPresented
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var showEndlessLock = false
-    @State private var confirmNewRun = false
     @State private var starting = false
 
     private var district: Int { min(5, app.archive.floors / 6 + 1) }
@@ -20,7 +20,7 @@ struct TowerYardView: View {
     }
 
     private var canShowTour: Bool {
-        isFrontmost && app.session == nil && !starting && !showEndlessLock && !confirmNewRun
+        isFrontmost && app.session == nil && !starting
     }
 
     private var dailyFeedVisible: Bool {
@@ -55,21 +55,15 @@ struct TowerYardView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
-        .background { SceneBackground(district: district, paused: !dailyFeedVisible) }
+        .background {
+            SceneBackground(district: district, paused: !dailyFeedVisible || isYardAlertPresented, showsYardMotion: true)
+        }
         .task(id: dailyFeedVisible) {
             if dailyFeedVisible { await app.dailyFeed.observe() }
         }
         .foregroundStyle(Palette.cream)
         .rivetTour(step: canShowTour ? .yard : nil, app: app,
                    message: "Tap \(primaryTitle) to open your campaign. Each new floor starts with a window pattern.")
-        .alert("Endless Tower", isPresented: $showEndlessLock) {
-            Button("Continue Building") { continueCampaign() }
-            Button("Not Now", role: .cancel) {}
-        } message: { Text("Complete Level 6 to unlock. Your campaign tower is waiting.") }
-        .confirmationDialog("Start a new run?", isPresented: $confirmNewRun, titleVisibility: .visible) {
-            Button("End Current Run and Start New", role: .destructive) { startEndless(new: true) }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Your current run will be recorded as stopped. Your personal records are kept.") }
     }
 
     private var yardToolbar: some View {
@@ -181,11 +175,14 @@ struct TowerYardView: View {
             }
             HStack(spacing: 8) {
                 ConstructionButton(title: activeRun != nil ? "Resume Run" : "Endless Tower", systemImage: app.archive.endlessUnlocked ? "arrow.up" : "lock.fill", secondary: true) {
-                    guard app.archive.endlessUnlocked else { showEndlessLock = true; return }
+                    guard app.archive.endlessUnlocked else {
+                        showEndlessLock()
+                        return
+                    }
                     startEndless(new: false)
                 }.lineLimit(1).minimumScaleFactor(0.7).disabled(starting)
                 if activeRun != nil {
-                    ConstructionButton("Start New Run") { confirmNewRun = true }
+                    ConstructionButton("Start New Run") { confirmNewRun() }
                         .lineLimit(2).minimumScaleFactor(0.7)
                         .frame(width: 112)
                 }
@@ -193,6 +190,22 @@ struct TowerYardView: View {
         }
         .padding(12)
         .arcadePanel()
+    }
+
+    private func showEndlessLock() {
+        presentYardAlert(YardAlert(title: "Endless Tower",
+                                   message: "Complete Level 6 to unlock. Your campaign tower is waiting.",
+                                   symbol: "lock.fill", confirmTitle: "Continue Building",
+                                   cancelTitle: "Not Now", confirm: continueCampaign))
+    }
+
+    private func confirmNewRun() {
+        presentYardAlert(YardAlert(title: "Start a new run?",
+                                   message: "Your current run will be recorded as stopped. Your personal records are kept.",
+                                   symbol: "arrow.clockwise", confirmTitle: "End Current Run and Start New",
+                                   cancelTitle: "Cancel", isDestructive: true) {
+            startEndless(new: true)
+        })
     }
 
     private var endlessSubtitle: String {

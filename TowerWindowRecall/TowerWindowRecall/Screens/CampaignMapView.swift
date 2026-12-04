@@ -7,8 +7,8 @@ struct CampaignMapView: View {
     @State private var scrollPosition: String?
     @State private var selectedLevel: LevelDefinition?
     @State private var districtSummary: DistrictDefinition?
-    @State private var locked = false
     @State private var starting = false
+    @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -50,9 +50,6 @@ struct CampaignMapView: View {
         }
         .sheet(item: $selectedLevel) { level in levelDetails(level) }
         .sheet(item: $districtSummary) { district in districtReward(district) }
-        .alert("Level Locked", isPresented: $locked) {
-            Button("OK", role: .cancel) {}
-        } message: { Text("Complete the previous level to unlock") }
     }
 
     private func districtSection(_ district: DistrictDefinition) -> some View {
@@ -97,7 +94,13 @@ struct CampaignMapView: View {
         let status = build?.status == .active ? "In progress" : build?.status == .collapsed ? "Rebuild" : stars > 0 ? "Completed" : unlocked ? "Available" : "Locked"
         return Button {
             AudioFeedback.shared.play(.uiTap)
-            if unlocked { selectedLevel = level } else { locked = true }
+            if unlocked {
+                selectedLevel = level
+            } else {
+                presentYardAlert(YardAlert(title: "Level Locked",
+                                           message: "Complete the previous level to unlock",
+                                           symbol: "lock.fill", confirmTitle: "OK"))
+            }
         } label: {
             VStack(spacing: 5) {
                 ZStack {

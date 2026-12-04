@@ -6,16 +6,16 @@ struct GameResultView: View {
     let result: AttemptResult
     let onNavigate: (AppRoute) -> Void
     @State private var review = false
-    @State private var leaveUnsaved = false
     @State private var arrived = false
     @State private var visibleStars = 0
     @State private var navigating = false
+    @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var saved: Bool { session.phase == .result }
     private var canShowRivet: Bool {
-        scenePhase == .active && saved && !review && !leaveUnsaved && !navigating && !app.isNavigating
+        scenePhase == .active && saved && !review && !navigating && !app.isNavigating
     }
     var body: some View {
         ScrollView {
@@ -63,10 +63,6 @@ struct GameResultView: View {
                     WindowReviewView(result: result).toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { review = false } } }
                 }
             }
-            .confirmationDialog("Leave without saving?", isPresented: $leaveUnsaved, titleVisibility: .visible) {
-                Button("Leave", role: .destructive) { exit() }
-                Button("Cancel", role: .cancel) {}
-            } message: { Text("This result and its progress changes will be lost.") }
             .task(id: saved && scenePhase == .active) {
                 guard saved, scenePhase == .active else { return }
                 if reduceMotion {
@@ -164,7 +160,12 @@ struct GameResultView: View {
             if !saved {
                 ConstructionButton("Try Saving Again") { session.retrySaving() }
                 ConstructionButton("Review", secondary: true) { review = true }
-                ConstructionButton("Leave", secondary: true) { leaveUnsaved = true }
+                ConstructionButton("Leave", secondary: true) {
+                    presentYardAlert(YardAlert(title: "Leave without saving?",
+                                               message: "This result and its progress changes will be lost.",
+                                               symbol: "exclamationmark.triangle.fill", confirmTitle: "Leave",
+                                               cancelTitle: "Cancel", isDestructive: true, confirm: exit))
+                }
             } else {
                 switch result.mode {
                 case .campaign:

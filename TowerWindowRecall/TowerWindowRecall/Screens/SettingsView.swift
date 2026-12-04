@@ -7,9 +7,9 @@ struct SettingsView: View {
     @State private var showHowTo = false
     @State private var showOnboarding = false
     @State private var showAbout = false
-    @State private var confirmReset = false
     @State private var resetting = false
     @State private var resetFailed = false
+    @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -43,7 +43,7 @@ struct SettingsView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             sectionTitle("Local data")
                             Text("Your tower, records, settings, and attempt history are saved on this device. No account or internet connection is needed.")
-                            Button(role: .destructive) { confirmReset = true } label: {
+                            Button(role: .destructive) { confirmReset() } label: {
                                 Label("Reset All Data", systemImage: "trash")
                                     .font(.yardBody(.headline)).frame(minHeight: 44)
                             }.disabled(resetting)
@@ -65,10 +65,6 @@ struct SettingsView: View {
         .background { SceneBackground(district: 1, paused: showHowTo || showOnboarding || showAbout) }
         .foregroundStyle(Palette.cream)
         .onAppear { settings = app.archive.settings }
-        .confirmationDialog("Reset All Data?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Delete All Local Data", role: .destructive) { reset() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("This permanently removes campaign floors and stars, stability, daily blueprints, all attempts and runs, records, settings, and introduction progress from this device.") }
         .sheet(isPresented: $showHowTo) {
             HowToPlayView { openGuidedPractice() }
         }
@@ -126,6 +122,15 @@ struct SettingsView: View {
                 }
             }
         })
+    }
+
+    private func confirmReset() {
+        presentYardAlert(YardAlert(
+            title: "Reset All Data?",
+            message: "This permanently removes campaign floors and stars, stability, daily blueprints, all attempts and runs, records, settings, and introduction progress from this device.",
+            symbol: "trash", confirmTitle: "Delete All Local Data",
+            cancelTitle: "Cancel", isDestructive: true, confirm: reset
+        ))
     }
 
     private func reset() {

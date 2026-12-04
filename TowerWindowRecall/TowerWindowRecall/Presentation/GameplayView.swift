@@ -5,13 +5,12 @@ struct GameplayView: View {
     let session: GameSession
     let onNavigate: (AppRoute) -> Void
     @State private var showHelp = false
-    @State private var confirmLeave = false
-    @State private var leaveForGuided = false
     @State private var requestedGuidedPractice = false
     @State private var lastTapped: Int?
     @State private var flashTask: Task<Void, Never>?
     @State private var pauseCardEntered = false
     @State private var frozenBoardHeight: CGFloat?
+    @Environment(\.presentYardAlert) private var presentYardAlert
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -21,7 +20,7 @@ struct GameplayView: View {
     private var studying: Bool { session.phase == .studying }
     private var inputCount: Int { session.answer.count(for: pattern.rule) }
     private var rivetStep: RivetStep? {
-        guard scenePhase == .active, app.isActive, !app.isNavigating, !showHelp, !confirmLeave else { return nil }
+        guard scenePhase == .active, app.isActive, !app.isNavigating, !showHelp else { return nil }
         switch session.phase {
         case .ready: return .roundReady
         case .recalling where session.answer.isEmpty: return .recall
@@ -71,8 +70,7 @@ struct GameplayView: View {
             guard requestedGuidedPractice else { return }
             requestedGuidedPractice = false
             if session.hasUnsubmittedAnswer {
-                leaveForGuided = true
-                confirmLeave = true
+                confirmLeaving(forGuidedPractice: true)
             } else { openGuidedPractice() }
         }) {
             HowToPlayView {
@@ -80,10 +78,6 @@ struct GameplayView: View {
                 showHelp = false
             }
         }
-        .confirmationDialog("Leave this round?", isPresented: $confirmLeave, titleVisibility: .visible) {
-            Button("Leave", role: .destructive) { if leaveForGuided { openGuidedPractice() } else { leave() } }
-            Button("Cancel", role: .cancel) { leaveForGuided = false }
-        } message: { Text("Your submitted results are saved. This answer will be discarded.") }
         .onChange(of: session.phase) { _, phase in
             if phase != .recalling { flashTask?.cancel(); lastTapped = nil }
         }
@@ -345,7 +339,7 @@ struct GameplayView: View {
                         if session.hasUnsubmittedAnswer {
                             Button(role: .destructive) {
                                 AudioFeedback.shared.play(.uiTap)
-                                confirmLeave = true
+                                confirmLeaving()
                             } label: {
                                 Text("Discard Answer")
                                     .font(.yardBody(.subheadline).weight(.semibold))
@@ -409,7 +403,7 @@ struct GameplayView: View {
             pauseLink("How to Play", symbol: "questionmark.circle") { showHelp = true }
             pauseLink(session.mode == .campaign ? "Back to Map" : "Home",
                       symbol: session.mode == .campaign ? "map" : "house") {
-                if session.hasUnsubmittedAnswer { confirmLeave = true } else { leave() }
+                if session.hasUnsubmittedAnswer { confirmLeaving() } else { leave() }
             }
         }
     }
@@ -467,6 +461,15 @@ struct GameplayView: View {
             }
         }
     }
+    private func confirmLeaving(forGuidedPractice: Bool = false) {
+        presentYardAlert(YardAlert(title: "Leave this round?",
+                                   message: "Your submitted results are saved. This answer will be discarded.",
+                                   symbol: "exclamationmark.triangle.fill", confirmTitle: "Leave",
+                                   cancelTitle: "Cancel", isDestructive: true) {
+            if forGuidedPractice { openGuidedPractice() } else { leave() }
+        })
+    }
+
     private func openGuidedPractice() {
         Task {
             var config = app.archive.practice(for: .recall)

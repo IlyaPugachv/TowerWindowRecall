@@ -7,21 +7,26 @@ struct DistrictBackdrop: UIViewRepresentable {
     let asset: String
     let speed: Double
     let moving: Bool
+    let yardDistrict: Int?
 
     func makeUIView(context: Context) -> DistrictBackdropView { DistrictBackdropView(frame: .zero) }
 
     func updateUIView(_ view: DistrictBackdropView, context: Context) {
-        view.configure(asset: asset, speed: Float(speed), moving: moving)
+        view.configure(asset: asset, speed: Float(speed), moving: moving, yardDistrict: yardDistrict)
     }
 }
 
 final class DistrictBackdropView: UIView {
     private let scene = CALayer()
     private let artwork = CALayer()
+    private let yardLights = CALayer()
+    private let dust = CALayer()
     private let motes = (0..<12).map { _ in CALayer() }
     private let horizontalTravel: CGFloat = 9
     private let verticalTravel: CGFloat = 5
     private var assetName: String?
+    private var artworkSize: CGSize?
+    private var yardDistrict: Int?
     private var layoutSize: CGSize = .zero
     private var requestedRate: Float = 0
 
@@ -33,6 +38,8 @@ final class DistrictBackdropView: UIView {
         scene.speed = 0
         layer.addSublayer(scene)
         scene.addSublayer(artwork)
+        scene.addSublayer(dust)
+        artwork.addSublayer(yardLights)
         artwork.contentsGravity = .resizeAspectFill
         artwork.masksToBounds = true
         artwork.minificationFilter = .trilinear
@@ -54,17 +61,23 @@ final class DistrictBackdropView: UIView {
             mote.cornerRadius = diameter / 2
             mote.backgroundColor = UIColor(red: 1, green: 0.95, blue: 0.84, alpha: 1).cgColor
             mote.opacity = 0
-            scene.addSublayer(mote)
+            dust.addSublayer(mote)
         }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
 
-    func configure(asset: String, speed: Float, moving: Bool) {
-        if assetName != asset {
+    func configure(asset: String, speed: Float, moving: Bool, yardDistrict: Int?) {
+        if assetName != asset || self.yardDistrict != yardDistrict {
+            let image = UIImage(named: asset)?.cgImage
             assetName = asset
-            artwork.contents = UIImage(named: asset)?.cgImage
+            artwork.contents = image
+            artworkSize = image.map { CGSize(width: CGFloat($0.width), height: CGFloat($0.height)) }
+            self.yardDistrict = yardDistrict
+            dust.isHidden = yardDistrict != nil
+            layoutSize = .zero
+            setNeedsLayout()
         }
         requestedRate = moving ? speed : 0
         updatePlaybackRate()
@@ -98,6 +111,18 @@ final class DistrictBackdropView: UIView {
         CATransaction.setDisableActions(true)
         scene.frame = bounds
         artwork.frame = scene.bounds.insetBy(dx: -(horizontalTravel + 1), dy: -(verticalTravel + 1))
+        yardLights.frame = artwork.bounds
+        dust.frame = scene.bounds
+        yardLights.sublayers?.forEach { $0.removeFromSuperlayer() }
+        if let yardDistrict, let artworkSize {
+            YardBackdropMotion.install(in: yardLights, imageSize: artworkSize, district: yardDistrict)
+        } else {
+            layoutMotes(in: size)
+        }
+        CATransaction.commit()
+    }
+
+    private func layoutMotes(in size: CGSize) {
         for (index, mote) in motes.enumerated() {
             let x = size.width * (0.5 + 0.42 * sin(CGFloat(index) * 3.9))
             mote.position = CGPoint(x: x, y: size.height + 8)
@@ -117,6 +142,5 @@ final class DistrictBackdropView: UIView {
             loop.repeatCount = .infinity
             mote.add(loop, forKey: "dustDrift")
         }
-        CATransaction.commit()
     }
 }

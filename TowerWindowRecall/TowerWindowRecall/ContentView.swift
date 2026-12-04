@@ -7,7 +7,7 @@ struct ContentView: View {
     @State private var app = GameAppModel()
     @State private var path: [AppRoute] = []
     @State private var resourcesReady = false
-    @State private var resetConfirmation = false
+    @State private var activeAlert: YardAlert?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
@@ -21,11 +21,12 @@ struct ContentView: View {
                 ZStack {
                     NavigationStack(path: $path) {
                         TowerYardView(app: app, onNavigate: navigate, isFrontmost: path.isEmpty)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbarBackground(.hidden, for: .navigationBar)
                             .toolbar(.hidden, for: .navigationBar)
                             .navigationDestination(for: AppRoute.self) { destination in
                                 screen(destination)
                                     .navigationBarTitleDisplayMode(.inline)
-                                    .toolbar(.visible, for: .navigationBar)
                                     .toolbarBackground(.hidden, for: .navigationBar)
                             }
                     }.tint(Palette.sky)
@@ -91,9 +92,7 @@ struct ContentView: View {
             }
         }
         .rivetTourHost(app: app)
-        .confirmationDialog("Reset Local Data?", isPresented: $resetConfirmation, titleVisibility: .visible) {
-            Button("Reset All Data", role: .destructive) { Task { await app.resetAllData(); if app.loadError == nil { await load(); path = [] } } }
-        } message: { Text("This deletes your tower, daily blueprints, runs, history, and settings from this device.") }
+        .yardAlertHost($activeAlert)
     }
     @ViewBuilder private func screen(_ route: AppRoute) -> some View {
         switch route {
@@ -108,8 +107,20 @@ struct ContentView: View {
     private var loadingView: some View {
         LoadingSiteView(error: app.loadError, allowsReset: !app.contentError,
                         onRetry: { Task { await load() } },
-                        onReset: { resetConfirmation = true })
+                        onReset: confirmLoadingReset)
     }
+    private func confirmLoadingReset() {
+        activeAlert = YardAlert(title: "Reset Local Data?",
+                                message: "This deletes your tower, daily blueprints, runs, history, and settings from this device.",
+                                symbol: "trash", confirmTitle: "Reset All Data",
+                                cancelTitle: "Cancel", isDestructive: true) {
+            Task {
+                await app.resetAllData()
+                if app.loadError == nil { await load(); path = [] }
+            }
+        }
+    }
+
     private func load() async {
         resourcesReady = false
         let clock = ContinuousClock()
@@ -134,6 +145,14 @@ struct ContentView: View {
         guard (path.last ?? .home) != destination else { return }
         AudioFeedback.shared.stopEffects()
         AudioFeedback.shared.setObserving(false)
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { path = destination == .home ? [] : [destination] }
+
+        let nextPath: [AppRoute] = destination == .home ? [] : [destination]
+        if reduceMotion {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { path = nextPath }
+        } else {
+            path = nextPath
+        }
     }
 }
