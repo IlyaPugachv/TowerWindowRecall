@@ -27,8 +27,7 @@ struct WindowReviewView: View {
             .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
         }.background(SceneBackground(district: result.pattern.difficultyBand))
             .navigationTitle("Window Review").navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Palette.panel, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
     }
     private var boardHeight: CGFloat { CGFloat(result.pattern.grid.rows) * 52 + 30 }
     private var setReview: some View {

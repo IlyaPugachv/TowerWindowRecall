@@ -44,8 +44,7 @@ struct HowToPlayView: View {
                 .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
             }
             .background { SceneBackground(animated: false) }
-            .toolbarBackground(Palette.panel, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .foregroundStyle(Palette.cream)
             .navigationTitle("How to Play")
             .navigationBarTitleDisplayMode(.inline)

@@ -105,9 +105,8 @@ struct ConstructionButtonStyle: ButtonStyle {
         let base = secondary ? Color(red: 0.06, green: 0.27, blue: 0.51) : Color(red: 0.96, green: 0.61, blue: 0.12)
         return shape.fill(LinearGradient(colors: [top, base], startPoint: .top, endPoint: .bottom))
             .overlay {
-                shape.strokeBorder(Palette.navy, lineWidth: 1.5)
+                shape.strokeBorder(Palette.navy, lineWidth: 1)
             }
-            .shadow(color: Palette.navy.opacity(0.85), radius: 0, y: 3)
             .allowsHitTesting(false)
     }
 }

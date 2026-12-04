@@ -380,6 +380,7 @@ private struct ArchivedAttemptView: View {
             .font(.yardBody(.body))
             .foregroundStyle(Palette.cream)
             .navigationTitle("Saved Attempt").navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { dismiss() } } }
             .sheet(isPresented: $reviewing) {
                 NavigationStack {

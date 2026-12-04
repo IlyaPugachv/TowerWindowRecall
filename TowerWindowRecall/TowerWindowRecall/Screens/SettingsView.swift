@@ -189,8 +189,7 @@ struct AboutView: View {
             }
             .background { SceneBackground(animated: false) }
             .foregroundStyle(Palette.cream)
-            .toolbarBackground(Palette.panel, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {

@@ -26,8 +26,7 @@ struct ContentView: View {
                                 screen(destination)
                                     .navigationBarTitleDisplayMode(.inline)
                                     .toolbar(.visible, for: .navigationBar)
-                                    .toolbarBackground(Palette.panel, for: .navigationBar)
-                                    .toolbarBackground(.visible, for: .navigationBar)
+                                    .toolbarBackground(.hidden, for: .navigationBar)
                             }
                     }.tint(Palette.sky)
                         .allowsHitTesting(app.session == nil)
