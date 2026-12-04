@@ -5,6 +5,7 @@ struct TowerYardView: View {
     var onNavigate: (AppRoute) -> Void
     var isFrontmost = true
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var showEndlessLock = false
     @State private var confirmNewRun = false
     @State private var starting = false
@@ -54,7 +55,7 @@ struct TowerYardView: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         }
-        .background { SceneBackground(district: district) }
+        .background { SceneBackground(district: district, paused: !dailyFeedVisible) }
         .task(id: dailyFeedVisible) {
             if dailyFeedVisible { await app.dailyFeed.observe() }
         }
@@ -75,9 +76,9 @@ struct TowerYardView: View {
         HStack {
             iconButton("Settings", symbol: "gearshape.fill") { leaveYard(for: .settings) }
             Spacer(minLength: 8)
-            Text("TOWER YARD").font(.system(size: 12, weight: .black, design: .rounded)).tracking(3)
+            Text("TOWER YARD").font(.yardBody(.caption).weight(.semibold)).tracking(2.2)
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(Palette.cream.opacity(0.85), in: Capsule())
+                .arcadePanel(radius: 12)
             Spacer(minLength: 8)
             iconButton("History", symbol: "clock.arrow.circlepath") { leaveYard(for: .history) }
         }
@@ -87,24 +88,26 @@ struct TowerYardView: View {
         HStack(spacing: 8) {
             Image("wr_tower_emblem").resizable().scaledToFit()
                 .frame(width: compact ? 100 : 118)
-                .shadow(color: Palette.blue.opacity(0.25), radius: 8, y: 5)
+                .shadow(color: Palette.navy.opacity(0.07), radius: 4, y: 3)
                 .accessibilityHidden(true)
             Text("Tower Window\nRecall")
-                .font(.system(size: compact ? 27 : 32, weight: .black, design: .rounded))
+                .font(.yardDisplay(compact ? .title : .largeTitle))
                 .lineSpacing(-3).minimumScaleFactor(0.8)
-                .foregroundStyle(Palette.cream)
-                .shadow(color: Palette.blue, radius: 0, x: 0, y: 3)
-                .shadow(color: Palette.navy.opacity(0.25), radius: 5, y: 4)
+                .foregroundStyle(Palette.navy)
                 .accessibilityAddTraits(.isHeader)
-        }.frame(height: compact ? 62 : 76)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: compact ? 62 : 76)
+        .padding(.horizontal, 8)
+        .arcadePanel()
     }
 
     private var towerScene: some View {
         VStack(spacing: 0) {
             GeometryReader { geometry in
                 ZStack {
-                    Ellipse().fill(RadialGradient(colors: [Palette.cream.opacity(0.8), Palette.gold.opacity(0.18), .clear], center: .center, startRadius: 0, endRadius: 150))
-                    TowerIllustration(floors: app.archive.floors, district: district, completed: app.archive.floors == 30)
+                    TowerIllustration(floors: app.archive.floors, district: district,
+                                      completed: app.archive.floors == 30, swayingCrane: dailyFeedVisible)
                         .frame(width: 300, height: max(150, geometry.size.height))
                         .scaleEffect(min(1, geometry.size.height / 150), anchor: .bottom)
                         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .bottom)
@@ -112,10 +115,12 @@ struct TowerYardView: View {
                 }.frame(width: geometry.size.width, height: geometry.size.height)
             }
             Text(app.catalog?.districts.first(where: { $0.number == district })?.title ?? "Canal Yard")
-                .font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
-                .padding(.horizontal, 16).padding(.vertical, 6)
-                .background(Palette.cream, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.gold, lineWidth: 2))
+                .font(.yardBody(.footnote).weight(.semibold))
+                .foregroundStyle(Palette.navy)
+                .lineLimit(1)
+                .padding(.vertical, 5).padding(.horizontal, 14)
+                .arcadePanel(radius: 10)
+                .padding(.bottom, 2)
         }
     }
 
@@ -153,18 +158,18 @@ struct TowerYardView: View {
     private func dailyRow(subtitle: String, action: String?, symbol: String?) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "calendar")
-                .font(.title3.bold())
-                .foregroundStyle(Palette.gold)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(Palette.inkBlue)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Daily Blueprint").font(.subheadline.bold())
-                Text(subtitle).font(.caption)
+                Text("Daily Blueprint").font(.yardDisplay(.headline))
+                Text(subtitle).font(.yardBody(.caption))
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let action, let symbol {
                 Label(action, systemImage: symbol)
-                    .font(.subheadline.bold())
-                    .foregroundStyle(Palette.gold)
+                    .font(.yardBody(.subheadline).weight(.semibold))
+                    .foregroundStyle(Palette.inkBlue)
             }
         }
         .lineLimit(1)
@@ -172,8 +177,8 @@ struct TowerYardView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 5)
         .frame(minHeight: 44)
-        .foregroundStyle(Palette.cream)
-        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 14))
+        .foregroundStyle(Palette.navy)
+        .arcadePanel(radius: 12)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -183,8 +188,8 @@ struct TowerYardView: View {
             HStack(spacing: 10) {
                 Image("wr_ui_record_emblem").resizable().scaledToFit().frame(width: 42, height: 42).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Endless Tower").font(.headline.weight(.heavy))
-                    Text(endlessSubtitle).font(.caption.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
+                    Text("Endless Tower").font(.yardDisplay(.headline))
+                    Text(endlessSubtitle).font(.yardBody(.caption).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 Spacer(minLength: 0)
             }
@@ -194,18 +199,14 @@ struct TowerYardView: View {
                     startEndless(new: false)
                 }.lineLimit(1).minimumScaleFactor(0.7).disabled(starting)
                 if activeRun != nil {
-                    Button("Start New Run") { confirmNewRun = true }
-                        .font(.subheadline.bold()).multilineTextAlignment(.center)
+                    ConstructionButton("Start New Run") { confirmNewRun = true }
                         .lineLimit(2).minimumScaleFactor(0.7)
-                        .frame(width: 96, height: 52)
-                        .background(Palette.gold.opacity(0.3), in: RoundedRectangle(cornerRadius: 14))
+                        .frame(width: 112)
                 }
             }
         }
         .padding(12)
-        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.gold, lineWidth: 2))
-        .shadow(color: Palette.navy.opacity(0.12), radius: 0, y: 4)
+        .arcadePanel()
     }
 
     private var endlessSubtitle: String {
@@ -215,18 +216,26 @@ struct TowerYardView: View {
 
     private func iconButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
         Button { AudioFeedback.shared.play(.uiTap); action() } label: {
-            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).frame(width: 48, height: 48)
-                .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
-        }.accessibilityLabel(title)
+            Image(systemName: symbol).font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(Palette.inkBlue)
+                .frame(width: 48, height: 48)
+                .arcadePanel(radius: 13)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 
     private func yardCounter(_ title: String, value: String, symbol: String) -> some View {
         HStack(spacing: 7) {
-            Image(systemName: symbol).font(.system(size: 21, weight: .semibold)).foregroundStyle(Palette.navy).accessibilityHidden(true)
-            Text("\(title) \(value)").font(.headline.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
-        }.frame(maxWidth: .infinity).padding(.vertical, 11)
-            .background(Palette.cream, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Palette.gold.opacity(0.8), lineWidth: 2))
+            Image(systemName: symbol).font(.subheadline).foregroundStyle(Palette.inkBlue).accessibilityHidden(true)
+            Text("\(title) \(value)")
+                .font(.yardBody(.subheadline).weight(.semibold).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .animation(reduceMotion || scenePhase != .active ? nil : .easeOut(duration: 0.25), value: value)
+        }.frame(maxWidth: .infinity).padding(.vertical, 7)
+            .arcadePanel(radius: 11)
             .accessibilityElement(children: .combine)
     }
 
@@ -260,14 +269,14 @@ struct ScreenHeading: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(.title2, design: .rounded, weight: .bold)).accessibilityAddTraits(.isHeader)
-                if let subtitle { Text(subtitle).font(.caption) }
+                Text(title).font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
+                if let subtitle { Text(subtitle).font(.yardBody(.caption)) }
             }
             Spacer(minLength: 0)
         }
         .foregroundStyle(Palette.navy)
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
-        .padding(.horizontal, 16).padding(.vertical, 8)
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .arcadePanel()
+        .padding(.horizontal, 20).padding(.top, 5).padding(.bottom, 8)
     }
 }

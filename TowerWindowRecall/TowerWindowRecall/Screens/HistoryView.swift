@@ -12,6 +12,10 @@ struct HistoryView: View {
     @State private var loaded = false
     @State private var selectedAttempt: AttemptResult?
     @State private var scrollID: UUID?
+    @State private var filtersOpen = false
+    @Namespace private var tabIndicator
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var attempts: [AttemptResult] {
         app.archive.attempts.filter { attempt in
@@ -25,60 +29,161 @@ struct HistoryView: View {
     private var availableTimings: [String] {
         Array(Set(app.archive.attempts.filter { $0.rule == rule }.map { timingKey($0.pattern) })).sorted()
     }
-    private var average: Double { attempts.isEmpty ? 0 : attempts.reduce(0) { $0 + $1.accuracy } / Double(attempts.count) }
-    private var filterDescription: String {
-        [rule.title, source == "all" ? "All sources" : GameMode(rawValue: source)?.title ?? source,
-         geometry == "all" ? "All facades" : geometry.replacingOccurrences(of: "x", with: " × "),
-         study == "all" ? "Standard + Guided" : study.capitalized,
-         timing == "all" ? "All timings" : timing].joined(separator: " · ")
+    private var filterCount: Int {
+        [source, geometry, study, timing].filter { $0 != "all" }.count
+    }
+
+    private var activeFilterSummary: String {
+        [GameMode(rawValue: source)?.title,
+         FacadeSize.all.first { $0.id == geometry }?.title,
+         study == "all" ? nil : study.capitalized,
+         timing == "all" ? nil : timing]
+            .compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private var motion: Animation? {
+        reduceMotion ? nil : .easeInOut(duration: 0.26)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeading(title: "History", subtitle: "Every attempt tells a story") { onNavigate(.home) }
-            Picker("History type", selection: $tab) {
-                Text("Attempts").tag("attempts")
-                Text("Runs").tag("runs")
-            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.bottom, 8)
+            ScreenHeading(title: "History") { onNavigate(.home) }
+            historyTabs
             ScrollView {
-                LazyVStack(spacing: 16) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if tab == "attempts" {
-                        filters
-                        statistics
-                        if attempts.isEmpty { emptyState }
-                        ForEach(attempts) { attempt in attemptRow(attempt).id(attempt.id) }
+                        modeToolbar
+                        if filtersOpen {
+                            filters.transition(.opacity)
+                        }
+                        let entries = attempts
+                        if entries.isEmpty {
+                            attemptEmptyState
+                        } else {
+                            statistics(for: entries)
+                            ForEach(entries) { attempt in attemptRow(attempt).id(attempt.id) }
+                        }
                     } else {
-                        runStatistics
-                        if app.archive.runSummaries.isEmpty { emptyState }
-                        ForEach(app.archive.runSummaries.sorted(by: { $0.endedAt > $1.endedAt })) { summary in runRow(summary) }
+                        if !app.archive.runSummaries.isEmpty || app.archive.endlessRun?.status == .active
+                            || app.archive.endlessRecords.bestHeight > 0 || app.archive.endlessRecords.bestStreak > 0 {
+                            runStatistics
+                        }
+                        if app.archive.runSummaries.isEmpty {
+                            ConstructionPanel {
+                                HStack(spacing: 16) {
+                                    Image(decorative: "wr_ui_record_emblem").resizable().scaledToFit().frame(width: 60, height: 60)
+                                    Text("No finished runs yet").font(.yardDisplay(.title2))
+                                }
+                            }
+                        }
+                        ForEach(app.archive.runSummaries.sorted(by: { $0.endedAt > $1.endedAt })) { summary in
+                            runRow(summary)
+                        }
                     }
                 }
-                .scrollTargetLayout().padding(20)
+                .scrollTargetLayout()
+                .frame(maxWidth: 620)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
             }
             .scrollPosition(id: $scrollID)
         }
-        .background { SceneBackground(district: 1) }
+        .background { SceneBackground(district: 1, paused: selectedAttempt != nil || app.session != nil) }
         .foregroundStyle(Palette.navy)
+        .font(.yardBody(.body))
         .onAppear {
             guard !loaded else { return }
             rule = app.archive.lastHistoryRule
             loaded = true
         }
-        .onChange(of: rule) { _, value in
-            timing = "all"
+        .sheet(item: $selectedAttempt) { attempt in ArchivedAttemptView(result: attempt) }
+    }
+
+    private var historyTabs: some View {
+        HStack(spacing: 4) {
+            ForEach(["attempts", "runs"], id: \.self) { value in
+                Button {
+                    withAnimation(motion) { tab = value }
+                } label: {
+                    Label(value.capitalized, systemImage: value == "attempts" ? "square.stack.3d.up.fill" : "flag.checkered")
+                        .font(.yardDisplay(.title3))
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(tab == value ? Palette.navy : Palette.cream)
+                        .frame(maxWidth: .infinity, minHeight: 46)
+                        .padding(.vertical, 2)
+                        .background {
+                            if value == tab {
+                                RoundedRectangle(cornerRadius: 12).fill(Palette.gold)
+                                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.cream.opacity(0.7), lineWidth: 2) }
+                                    .matchedGeometryEffect(id: "tab", in: tabIndicator)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(4)
+        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16))
+        .shadow(color: Palette.navy.opacity(0.28), radius: 0, y: 3)
+        .accessibilityRepresentation {
+            Picker("History type", selection: $tab.animation(motion)) {
+                Text("Attempts").tag("attempts")
+                Text("Runs").tag("runs")
+            }.pickerStyle(.segmented)
+        }
+        .frame(maxWidth: 620)
+        .padding(.horizontal, 20)
+    }
+
+    private var selectedRule: Binding<MemoryRule> {
+        Binding(get: { rule }, set: { value in
+            guard rule != value else { return }
+            withAnimation(motion) {
+                rule = value
+                timing = "all"
+            }
             AudioFeedback.shared.play(.uiTap)
             Task { await app.setHistoryRule(value) }
+        })
+    }
+
+    private var ruleSelector: some View {
+        YardInlinePicker("Memory rule", choices: MemoryRule.allCases, selection: selectedRule, title: \.shortTitle)
+    }
+
+    private var modeToolbar: some View {
+        let stack = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
+        return stack {
+            ruleSelector
+            filterButton.fixedSize()
         }
-        .sheet(item: $selectedAttempt) { attempt in ArchivedAttemptView(result: attempt) }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .arcadePanel()
+    }
+
+    private var filterButton: some View {
+        Button {
+            withAnimation(motion) { filtersOpen.toggle() }
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "slider.horizontal.3")
+                Text("Filters")
+                if filterCount > 0 { Text("\(filterCount)").monospacedDigit() }
+            }
+            .font(.yardBody(.subheadline))
+            .foregroundStyle(filtersOpen || filterCount > 0 ? Palette.inkBlue : Palette.navy)
+            .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Filters")
+        .accessibilityValue("\(filtersOpen ? "Expanded" : "Collapsed"), \(filterCount) active")
     }
 
     private var filters: some View {
         ConstructionPanel {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Filter attempts").font(.headline)
-                Picker("Memory rule", selection: $rule) {
-                    ForEach(MemoryRule.allCases) { Text($0.shortTitle).tag($0) }
-                }.pickerStyle(.segmented)
+            VStack(alignment: .leading, spacing: 8) {
                 filterPicker("Source", selection: $source) {
                     Text("All sources").tag("all")
                     ForEach(GameMode.allCases) { Text($0.title).tag($0.rawValue) }
@@ -96,29 +201,45 @@ struct HistoryView: View {
                     Text("All timings").tag("all")
                     ForEach(availableTimings, id: \.self) { Text($0).tag($0) }
                 }
+                if filterCount > 0 {
+                    Button("Clear filters", action: clearFilters)
+                        .font(.yardBody(.headline)).frame(minHeight: 44)
+                }
             }
+        }
+    }
+
+    private func clearFilters() {
+        withAnimation(motion) {
+            source = "all"
+            geometry = "all"
+            study = "all"
+            timing = "all"
         }
     }
 
     private func filterPicker<Options: View>(_ label: String, selection: Binding<String>, @ViewBuilder options: () -> Options) -> some View {
         HStack {
-            Text(label).font(.subheadline)
+            Text(label).font(.yardBody(.subheadline))
             Spacer()
-            Picker(label, selection: selection, content: options).tint(Palette.blue)
+            Picker(label, selection: selection, content: options).tint(Palette.inkBlue)
         }.frame(minHeight: 44)
     }
 
-    private var statistics: some View {
-        ConstructionPanel {
+    private func statistics(for entries: [AttemptResult]) -> some View {
+        let average = entries.reduce(0) { $0 + $1.accuracy } / Double(entries.count)
+        return ConstructionPanel {
             VStack(alignment: .leading, spacing: 12) {
-                Text(rule.title).font(.title3.bold())
+                Text(rule.title).font(.yardDisplay(.title3))
                 HStack(alignment: .top, spacing: 10) {
-                    statistic("Attempts", value: "\(attempts.count)")
-                    statistic("Exact", value: "\(attempts.filter(\.success).count)")
+                    statistic("Attempts", value: "\(entries.count)")
+                    statistic("Exact", value: "\(entries.filter(\.success).count)")
                     statistic("Average", value: average.formatted(.number.precision(.fractionLength(1))) + "%")
                 }
-                Text(filterDescription).font(.caption).fixedSize(horizontal: false, vertical: true)
-                Text("Based on the latest 900 saved attempts").font(.caption)
+                if filterCount > 0 {
+                    Text(activeFilterSummary).font(.yardBody(.caption))
+                }
+                Text("Based on the latest 900 saved attempts").font(.yardBody(.caption))
             }
         }
     }
@@ -128,15 +249,15 @@ struct HistoryView: View {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
                     Image("wr_ui_record_emblem").resizable().scaledToFit().frame(width: 56, height: 56).accessibilityHidden(true)
-                    Text("Lifetime records").font(.title3.bold())
+                    Text("Lifetime records").font(.yardDisplay(.title3))
                 }
                 HStack {
                     statistic("Best height", value: "\(app.archive.endlessRecords.bestHeight)")
                     statistic("Best streak", value: "\(app.archive.endlessRecords.bestStreak)")
                 }
-                Text("Latest 100 completed or stopped runs. Records are kept even when older history is removed.").font(.caption)
+                Text("Latest 100 completed or stopped runs. Records are kept even when older history is removed.").font(.yardBody(.caption))
                 if let run = app.archive.endlessRun, run.status == .active {
-                    Text("Current run: \(run.height) floors · \(run.stability)/3 stability").font(.subheadline.bold())
+                    Text("Current run: \(run.height) floors · \(run.stability)/3 stability").font(.yardBody(.subheadline)).bold()
                 }
             }
         }
@@ -144,8 +265,8 @@ struct HistoryView: View {
 
     private func statistic(_ label: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(value).font(.system(.title2, design: .rounded, weight: .bold)).monospacedDigit()
-            Text(label).font(.caption)
+            Text(value).font(.yardDisplay(.title2)).monospacedDigit()
+            Text(label).font(.yardBody(.caption))
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 
@@ -155,14 +276,14 @@ struct HistoryView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Label(attempt.title, systemImage: attempt.success ? "checkmark.circle.fill" : "arrow.counterclockwise.circle")
-                            .font(.headline)
+                            .font(.yardBody(.headline))
                         Spacer()
-                        Text("\(attempt.roundedAccuracy)%").font(.headline.monospacedDigit())
+                        Text("\(attempt.roundedAccuracy)%").font(.yardDisplay(.headline)).monospacedDigit()
                     }
-                    Text(attempt.date.formatted(date: .abbreviated, time: .shortened)).font(.caption)
-                    Text("\(attempt.mode.title)\(attempt.levelID.map { " · \($0)" } ?? "") · \(attempt.rule.shortTitle)").font(.subheadline)
-                    if let daily = attempt.daily { Text(daily.title).font(.subheadline.bold()) }
-                    Text("\(attempt.pattern.grid.title) · \(attempt.pattern.signalCount) \(attempt.rule == .sequence ? "steps" : "targets") · \(attempt.pattern.timingTitle)").font(.caption)
+                    Text(attempt.date.formatted(date: .abbreviated, time: .shortened)).font(.yardBody(.caption))
+                    Text("\(attempt.mode.title)\(attempt.levelID.map { " · \($0)" } ?? "") · \(attempt.rule.shortTitle)").font(.yardBody(.subheadline))
+                    if let daily = attempt.daily { Text(daily.title).font(.yardBody(.subheadline)).bold() }
+                    Text("\(attempt.pattern.grid.title) · \(attempt.pattern.signalCount) \(attempt.rule == .sequence ? "steps" : "targets") · \(attempt.pattern.timingTitle)").font(.yardBody(.caption))
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Open this saved result")
@@ -171,22 +292,39 @@ struct HistoryView: View {
     private func runRow(_ run: RunSummary) -> some View {
         ConstructionPanel {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(run.height) floors").font(.system(.title2, design: .rounded, weight: .bold))
-                Text(run.endedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption)
-                Text("Best streak \(run.bestStreak) · \(run.checkedAttempts) checks").font(.subheadline)
-                Text(run.reason.capitalized).font(.caption.weight(.semibold))
+                Text("\(run.height) floors").font(.yardDisplay(.title2))
+                Text(run.endedAt.formatted(date: .abbreviated, time: .shortened)).font(.yardBody(.caption))
+                Text("Best streak \(run.bestStreak) · \(run.checkedAttempts) checks").font(.yardBody(.subheadline))
+                Text(run.reason.capitalized).font(.yardBody(.caption)).fontWeight(.semibold)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var emptyState: some View {
-        ConstructionPanel {
-            VStack(spacing: 14) {
-                Image("wr_onboarding_recall").resizable().scaledToFit().frame(height: 130).accessibilityHidden(true)
-                Text("Your next attempt starts here.").font(.title3.bold()).multilineTextAlignment(.center)
-                ConstructionButton(title: "Practice", systemImage: "play.fill") { onNavigate(.practice) }
+    private var attemptEmptyState: some View {
+        let archiveIsEmpty = app.archive.attempts.isEmpty
+        let noMatches = !archiveIsEmpty && filterCount > 0
+        let title = noMatches ? "No matching attempts" : archiveIsEmpty ? "No attempts yet" : "No \(rule.shortTitle) attempts yet"
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            Image(decorative: "wr_history_facade")
+                .resizable().scaledToFit()
+                .frame(width: typeSize.isAccessibilitySize ? 96 : 108, height: typeSize.isAccessibilitySize ? 100 : 132)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(title)
+                    .font(.yardDisplay(.title2))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                ConstructionButton(title: noMatches ? "Clear filters" : "Practice",
+                                   systemImage: noMatches ? "slider.horizontal.3" : "play.fill") {
+                    if noMatches { clearFilters() }
+                    else { onNavigate(.practice) }
+                }
             }
+            .layoutPriority(1)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .arcadePanel()
     }
 
     private func timingKey(_ pattern: Pattern) -> String {
@@ -202,14 +340,19 @@ private struct ArchivedAttemptView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 20) {
-                    Text(result.title).font(.system(.largeTitle, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
-                    Text("\(result.roundedAccuracy)%").font(.system(.largeTitle, design: .rounded, weight: .heavy)).monospacedDigit()
-                    Text("\(result.mode.title) · \(result.rule.title)").font(.headline)
-                    if let daily = result.daily { Text("\(daily.title) · \(daily.day)").font(.subheadline) }
-                    Text(result.date.formatted(date: .abbreviated, time: .shortened)).font(.subheadline)
-                    Text("\(result.pattern.grid.title) · \(result.pattern.timingTitle)")
-                    if let level = result.levelID { Text("Level \(level.dropFirst())") }
+                VStack(alignment: .leading, spacing: 16) {
+                    ConstructionPanel {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(result.title).font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
+                            Label("\(result.roundedAccuracy)%", systemImage: result.success ? "checkmark.seal.fill" : "scope")
+                                .font(.yardDisplay(.largeTitle)).monospacedDigit().foregroundStyle(Palette.inkBlue)
+                            Text("\(result.mode.title) · \(result.rule.title)").font(.yardBody(.headline))
+                            if let daily = result.daily { Text("\(daily.title) · \(daily.day)").font(.yardBody(.subheadline)) }
+                            Text(result.date.formatted(date: .abbreviated, time: .shortened)).font(.yardBody(.subheadline))
+                            Text("\(result.pattern.grid.title) · \(result.pattern.timingTitle)")
+                            if let level = result.levelID { Text("Level \(level.dropFirst())") }
+                        }
+                    }
                     ConstructionPanel {
                         VStack(spacing: 12) {
                             if result.rule == .sequence {
@@ -222,12 +365,20 @@ private struct ArchivedAttemptView: View {
                             if result.mode == .endless { Text("Height \(result.height) · Streak \(result.streak)") }
                         }
                     }
-                    Text("Saved result. Viewing it never changes your tower or records.").font(.footnote).multilineTextAlignment(.center)
+                    Text("Saved result. Viewing it never changes your tower or records.")
+                        .font(.yardBody(.footnote)).padding(12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .arcadePanel()
                     ConstructionButton(title: "Review", systemImage: "rectangle.split.2x1") { reviewing = true }
                     ConstructionButton(title: "Back", secondary: true) { dismiss() }
-                }.padding(24)
+                }
+                .padding(24)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
             }
-            .background(Palette.cream).foregroundStyle(Palette.navy)
+            .background { SceneBackground(district: 1, paused: reviewing) }
+            .font(.yardBody(.body))
+            .foregroundStyle(Palette.navy)
             .navigationTitle("Saved Attempt").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { dismiss() } } }
             .sheet(isPresented: $reviewing) {

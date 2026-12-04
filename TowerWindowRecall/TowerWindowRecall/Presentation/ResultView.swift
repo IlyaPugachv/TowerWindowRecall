@@ -10,6 +10,7 @@ struct GameResultView: View {
     @State private var arrived = false
     @State private var visibleStars = 0
     @State private var navigating = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var saved: Bool { session.phase == .result }
@@ -18,36 +19,42 @@ struct GameResultView: View {
     }
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                resultScene
+            VStack(alignment: .leading, spacing: 18) {
                 ConstructionPanel {
-                    VStack(spacing: 12) {
-                        Text(saved ? result.title : "Result could not be saved.").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                        let accuracy = Text("\(result.roundedAccuracy)%")
-                            .font(.system(size: 54, weight: .bold, design: .rounded)).monospacedDigit()
-                        accuracy.rivetTarget(.result) {
-                            accuracy.shadow(color: .white, radius: 3)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(saved ? result.title : "Result could not be saved.")
+                            .font(.yardDisplay(.largeTitle))
+                            .accessibilityAddTraits(.isHeader)
+                        let scoreLayout = typeSize.isAccessibilitySize
+                            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                            : AnyLayout(HStackLayout(spacing: 8))
+                        scoreLayout {
+                            score
+                            compactScene
                         }
-                        if result.rule == .sequence { Text("\(result.correctSteps) of \(result.pattern.sequence.count) steps matched") }
-                        else { Text("Correct \(result.correctCells.count) · Missed \(result.missedCells.count) · Extra \(result.extraCells.count)").font(.subheadline) }
-                        if result.pattern.guided { Text("Guided Study").font(.caption.bold()) }
-                        if saved { modeSummary }
-                        else { Text("Progress changes are not confirmed. You can retry saving this same answer.").font(.subheadline).multilineTextAlignment(.center) }
+                        if saved {
+                            VStack(alignment: .leading, spacing: 8) { modeSummary }
+                        } else {
+                            Text("Progress changes are not confirmed. You can retry saving this same answer.")
+                                .font(.yardBody(.subheadline))
+                        }
                     }
                 }
                 if saved, let districtID = result.completedDistrictID {
                     ConstructionPanel {
                         HStack {
-                            Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 58, height: 58)
+                            Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 46, height: 46).accessibilityHidden(true)
                             VStack(alignment: .leading) {
-                                Text("District Complete").font(.headline)
+                                Text("District Complete").font(.yardBody(.headline))
                                 Text(app.catalog?.districts.first(where: { $0.id == districtID })?.title ?? districtID)
                             }
                         }
                     }
                 }
                 actions.disabled(navigating || app.isNavigating)
-            }.padding(18)
+            }
+            .font(.yardBody(.body)).foregroundStyle(Palette.navy)
+            .padding(22).frame(maxWidth: 480).frame(maxWidth: .infinity)
         }.rivetClipsTargets()
             .background(SceneBackground(district: result.pattern.difficultyBand))
             .rivetTour(step: canShowRivet ? .result : nil, app: app, message: accuracyTip)
@@ -60,21 +67,47 @@ struct GameResultView: View {
                 Button("Leave", role: .destructive) { exit() }
                 Button("Cancel", role: .cancel) {}
             } message: { Text("This result and its progress changes will be lost.") }
-            .task(id: saved) {
-                guard saved else { return }
-                let motion: Animation = reduceMotion ? .easeOut(duration: 0.12) : result.collapsed ? .easeIn(duration: 0.56) : .spring(response: 0.43, dampingFraction: 0.78)
-                withAnimation(motion) { arrived = true }
-                if result.starsAwarded > 0 {
-                    if reduceMotion { visibleStars = result.starsAwarded }
-                    else {
-                        for star in 1...result.starsAwarded {
-                            do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
-                            withAnimation(.easeOut(duration: 0.14)) { visibleStars = star }
-                        }
-                    }
+            .task(id: saved && scenePhase == .active) {
+                guard saved, scenePhase == .active else { return }
+                if reduceMotion {
+                    arrived = true
+                    visibleStars = result.starsAwarded
+                    return
+                }
+                withAnimation(result.collapsed ? .easeIn(duration: 0.5) : .spring(response: 0.45, dampingFraction: 0.85)) {
+                    arrived = true
+                }
+                while visibleStars < result.starsAwarded {
+                    do { try await Task.sleep(for: .milliseconds(90)) } catch { return }
+                    withAnimation(.easeOut(duration: 0.16)) { visibleStars += 1 }
                 }
             }
     }
+    private var score: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            let accuracy = Text("\(result.roundedAccuracy)%")
+                .font(.yardDisplay(.largeTitle)).monospacedDigit().foregroundStyle(Palette.cream).lineLimit(1).minimumScaleFactor(0.75)
+                .padding(.horizontal, 12).padding(.vertical, 2)
+                .background(Palette.navy, in: RoundedRectangle(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.gold, lineWidth: 2) }
+            accuracy.rivetTarget(.result) { accuracy }
+            if result.rule == .sequence {
+                Text("\(result.correctSteps) of \(result.pattern.sequence.count) steps matched")
+            } else {
+                Text("Correct \(result.correctCells.count) · Missed \(result.missedCells.count) · Extra \(result.extraCells.count)")
+            }
+            if result.pattern.guided { Text("Guided Study").font(.yardBody(.caption).bold()) }
+        }
+        .font(.yardBody(.subheadline))
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var compactScene: some View {
+        resultScene.scaleEffect(0.53)
+            .frame(width: 128, height: 118)
+            .accessibilityHidden(true)
+    }
+
     private var resultScene: some View {
         ZStack(alignment: .bottom) {
             TowerIllustration(floors: result.mode == .campaign ? max(0, app.archive.floors - (result.firstCompletion ? 1 : 0)) : result.mode == .endless ? max(0, result.height - (result.success ? 1 : 0)) : 0,
@@ -86,11 +119,11 @@ struct GameResultView: View {
                     Image("wr_crane_hook").resizable().scaledToFit().frame(height: 40)
                     RoundedRectangle(cornerRadius: 6).fill(Palette.blue).frame(width: 130, height: 30)
                         .overlay(HStack { ForEach(0..<3) { _ in RoundedRectangle(cornerRadius: 3).fill(Palette.cream).frame(width: 18, height: 16) } })
-                        .offset(y: arrived ? 0 : -35)
+                        .offset(y: arrived || reduceMotion ? 0 : -35)
                 }.padding(.bottom, 50)
             } else if saved && result.collapsed {
                 Image("wr_facade_01").resizable().scaledToFit().frame(width: 110, height: 100)
-                    .rotationEffect(.degrees(reduceMotion ? 0 : arrived ? 22 : 0)).offset(y: arrived ? 12 : -35)
+                    .rotationEffect(.degrees(reduceMotion ? 0 : arrived ? 22 : 0)).offset(y: arrived || reduceMotion ? 12 : -35)
             } else {
                 Image(result.success ? "wr_ui_star" : "wr_crane_hook").resizable().scaledToFit().frame(height: 95).padding(.bottom, 35)
             }
@@ -99,29 +132,29 @@ struct GameResultView: View {
     @ViewBuilder private var modeSummary: some View {
         switch result.mode {
         case .campaign:
-            Text("Completed floors \(app.archive.floors)/30").font(.headline)
+            Text("Completed floors \(app.archive.floors)/30").font(.yardBody(.headline))
             if result.success {
                 StarsView(count: visibleStars)
-                Text("Best: \(result.bestStars) stars · Floors \(app.archive.floors)/30").font(.subheadline)
-                Text(result.firstCompletion ? "A new floor joins your skyline." : "Your best stars are safely kept.").font(.caption)
+                Text("Best: \(result.bestStars) stars · Floors \(app.archive.floors)/30").font(.yardBody(.subheadline))
+                Text(result.firstCompletion ? "A new floor joins your skyline." : "Your best stars are safely kept.").font(.yardBody(.caption))
             }
             if let stability = result.remainingStability { StabilityMeter(value: stability).padding(8).background(Palette.navy, in: Capsule()) }
         case .endless:
             HStack {
                 Image("wr_ui_record_emblem").resizable().scaledToFit().frame(width: 52, height: 52)
                 VStack(alignment: .leading) {
-                    Text("Height \(result.height) · Streak \(result.streak)").font(.headline)
+                    Text("Height \(result.height) · Streak \(result.streak)").font(.yardBody(.headline))
                     Text("Best height \(app.archive.endlessRecords.bestHeight)")
                     if result.newRecord { Text("New Record!").bold() }
                 }
             }
             if let stability = result.remainingStability { StabilityMeter(value: stability).padding(8).background(Palette.navy, in: Capsule()) }
-        case .practice: Text("Practice streak · \(result.streak)").font(.headline)
+        case .practice: Text("Practice streak · \(result.streak)").font(.yardBody(.headline))
         case .daily:
             if let daily = result.daily {
-                Label(daily.title, systemImage: "calendar").font(.headline)
+                Label(daily.title, systemImage: "calendar").font(.yardBody(.headline))
                 Text(result.success ? "Daily blueprint completed · \(daily.day)" : "Daily blueprint · \(daily.day)")
-                    .font(.subheadline)
+                    .font(.yardBody(.subheadline))
             }
         }
     }

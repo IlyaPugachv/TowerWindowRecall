@@ -5,6 +5,8 @@ enum Palette {
     static let sky = Color(red: 73/255, green: 184/255, blue: 232/255)
     static let blue = Color(red: 24/255, green: 123/255, blue: 194/255)
     static let gold = Color(red: 1, green: 196/255, blue: 61/255)
+    static let inkBlue = Color(red: 0.035, green: 0.39, blue: 0.60)
+    static let paper = Color(red: 1.0, green: 0.972, blue: 0.914)
     static let clay = Color(red: 187/255, green: 101/255, blue: 70/255)
     static let navy = Color(red: 24/255, green: 43/255, blue: 70/255)
     static let cream = Color(red: 1, green: 242/255, blue: 214/255)
@@ -18,20 +20,23 @@ struct SceneBackground: View {
     var motionSpeed = 1.0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
     var body: some View {
-        let asset = String(format: "wr_background_%02d", min(5, max(1, district)))
+        let asset = district == 1 ? "wr_tower_city" : String(format: "wr_background_%02d", min(5, max(1, district)))
         GeometryReader { proxy in
-            if animated {
-                DistrictBackdrop(asset: asset, speed: motionSpeed,
-                                 moving: scenePhase == .active && !paused && !reduceMotion)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
+            if reduceTransparency {
+                Palette.cream
             } else {
-                Image(decorative: asset).resizable().scaledToFill()
-                    .frame(width: proxy.size.width, height: proxy.size.height).clipped()
+                DistrictBackdrop(asset: asset, speed: motionSpeed,
+                                 moving: animated && scenePhase == .active && !paused && !reduceMotion)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .background(Palette.sky).ignoresSafeArea()
-        .allowsHitTesting(false).accessibilityHidden(true)
+        .background(Palette.cream)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -41,10 +46,12 @@ struct ConstructionButton: View {
     var secondary = false
     var sound = true
     let rivetStep: RivetStep?
+    let usesGoldArtwork: Bool
     let action: () -> Void
     init(_ title: String, systemImage: String? = nil, secondary: Bool = false, sound: Bool = true,
-         rivetStep: RivetStep? = nil, action: @escaping () -> Void) {
+         rivetStep: RivetStep? = nil, usesGoldArtwork: Bool = false, action: @escaping () -> Void) {
         self.rivetStep = rivetStep
+        self.usesGoldArtwork = usesGoldArtwork
         self.title = title; self.systemImage = systemImage; self.secondary = secondary; self.sound = sound; self.action = action
     }
     init(title: String, systemImage: String? = nil, secondary: Bool = false, action: @escaping () -> Void) {
@@ -55,46 +62,79 @@ struct ConstructionButton: View {
             HStack(spacing: 8) {
                 if let systemImage { Image(systemName: systemImage) }
                 Text(title).multilineTextAlignment(.center)
-            }.font(.headline).frame(maxWidth: .infinity, minHeight: 52).padding(.horizontal, 12)
+            }.font(.yardDisplay(.title3)).frame(maxWidth: .infinity, minHeight: 48).padding(.horizontal, 12)
                 .contentShape([.interaction, .accessibility], Rectangle())
-        }.buttonStyle(ConstructionButtonStyle(secondary: secondary, rivetStep: rivetStep))
+        }.buttonStyle(ConstructionButtonStyle(secondary: secondary, rivetStep: rivetStep, usesGoldArtwork: usesGoldArtwork))
             .accessibilityLabel(title)
     }
 }
 struct ConstructionButtonStyle: ButtonStyle {
     var secondary = false
     var rivetStep: RivetStep?
+    var usesGoldArtwork = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(secondary ? Palette.cream : Palette.navy)
+            .foregroundStyle(secondary ? Color.white : Palette.navy)
             .background { face }
             .rivetTarget(rivetStep) { face }
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .offset(y: configuration.isPressed && !reduceMotion ? 2 : 0)
             .brightness(configuration.isPressed ? -0.07 : 0)
             .opacity(enabled ? 1 : 0.55)
-            .animation(.easeOut(duration: configuration.isPressed ? 0.09 : 0.11), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: configuration.isPressed)
     }
 
-    private var face: some View {
-        StretchableArtwork(asset: secondary ? "wr_ui_button_blue" : "wr_ui_button_gold",
-                           xCuts: [0, 66.0/720, 654.0/720, 1], yCuts: [0, 0.25, 0.75, 1],
-                           edgeWidth: 15, edgeHeight: 10)
-            .background(secondary ? Color(red: 16/255, green: 88/255, blue: 140/255) : Palette.gold,
-                        in: RoundedRectangle(cornerRadius: 16))
+    @ViewBuilder private var face: some View {
+        if usesGoldArtwork {
+            StretchableArtwork(asset: "wr_ui_button_gold",
+                               xCuts: [0, 66.0 / 720, 654.0 / 720, 1],
+                               yCuts: [0, 0.25, 0.75, 1], edgeWidth: 15, edgeHeight: 10)
+        } else {
+            gradientFace
+        }
+    }
+
+    private var gradientFace: some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let top = secondary ? Color(red: 0.11, green: 0.39, blue: 0.68) : Color(red: 1.0, green: 0.86, blue: 0.42)
+        let base = secondary ? Color(red: 0.06, green: 0.27, blue: 0.51) : Color(red: 0.96, green: 0.61, blue: 0.12)
+        return shape.fill(LinearGradient(colors: [top, base], startPoint: .top, endPoint: .bottom))
+            .overlay {
+                shape.strokeBorder(Palette.navy, lineWidth: 1.5)
+            }
+            .shadow(color: Palette.navy.opacity(0.85), radius: 0, y: 3)
+            .allowsHitTesting(false)
     }
 }
+
+extension View {
+    func arcadePanel(radius: CGFloat = 15) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        return background {
+            shape.fill(
+                LinearGradient(colors: [Palette.paper, Palette.cream], startPoint: .top, endPoint: .bottom)
+            )
+            .overlay {
+                shape.strokeBorder(Palette.inkBlue, lineWidth: 1.5)
+            }
+            .shadow(color: Palette.navy.opacity(0.30), radius: 0, y: 3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
 struct ConstructionPanel<Content: View>: View {
     @ViewBuilder var content: () -> Content
+
     var body: some View {
-        content().padding(18).frame(maxWidth: .infinity)
+        content()
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .foregroundStyle(Palette.navy)
-            .background {
-                StretchableArtwork(asset: "wr_ui_panel_frame",
-                                   xCuts: [0, 104.0/960, 856.0/960, 1], yCuts: [0, 104.0/660, 556.0/660, 1],
-                                   edgeWidth: 20, edgeHeight: 20)
-            }.background(Palette.cream, in: RoundedRectangle(cornerRadius: 20)).overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.navy.opacity(0.13), lineWidth: 1))
+            .arcadePanel()
     }
 }
 struct StarsView: View {
@@ -126,6 +166,7 @@ struct TowerIllustration: View {
     var district = 1
     var completed = false
     var showCrane = true
+    var swayingCrane = false
     var body: some View {
         GeometryReader { proxy in
             let count = max(0, min(30, floors))
@@ -134,7 +175,7 @@ struct TowerIllustration: View {
             VStack(spacing: 0) {
                 if completed { Image("wr_roof_beacon").resizable().scaledToFit().frame(height: 54).offset(y: 5) }
                 else if showCrane {
-                    CraneRig().frame(width: 260, height: 76)
+                    CraneRig(swaying: swayingCrane).frame(width: 260, height: 76)
                 }
                 VStack(spacing: 1) {
                     ForEach(Array((0..<count).reversed()), id: \.self) { floor in
@@ -185,7 +226,7 @@ struct FacadeBoard: View {
             VStack(spacing: gap) {
                 ForEach(Array((0..<pattern.grid.rows).reversed()), id: \.self) { row in
                     HStack(spacing: gap) {
-                        Text("\(row + 1)").font(.system(size: 12, weight: .bold, design: .rounded)).foregroundStyle(Palette.cream).frame(width: 18).accessibilityHidden(true)
+                        Text("\(row + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12)).foregroundStyle(Palette.cream).frame(width: 18).accessibilityHidden(true)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
                             let index = row * pattern.grid.columns + column
                             window(index, size: cell).accessibilitySortPriority(Double(pattern.grid.cellCount - index))
@@ -196,7 +237,7 @@ struct FacadeBoard: View {
                     HStack(spacing: gap) {
                         Color.clear.frame(width: 18, height: 14)
                         ForEach(0..<pattern.grid.columns, id: \.self) { column in
-                            Text("\(column + 1)").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.cream).frame(width: cell, height: 14)
+                            Text("\(column + 1)").font(.custom("Barlow-SemiBold", fixedSize: 12)).foregroundStyle(Palette.cream).frame(width: cell, height: 14)
                         }
                     }.accessibilityHidden(true)
                 }
@@ -248,7 +289,7 @@ struct FacadeBoard: View {
             .overlay(RoundedRectangle(cornerRadius: 7).stroke(marked ? Palette.sky : Palette.rim, style: StrokeStyle(lineWidth: marked ? 3 : 1.5, dash: missed ? [4, 3] : [])))
             .overlay {
                 if signal(index), let signalNumber {
-                    Text("\(signalNumber)").font(.system(size: 24, weight: .black, design: .rounded))
+                    Text("\(signalNumber)").font(.custom("BarlowCondensed-Bold", fixedSize: 26))
                         .foregroundStyle(Palette.navy).monospacedDigit()
                 } else if signal(index) { Circle().fill(Palette.navy).frame(width: 12, height: 12) }
                 else if distractor(index) { Rectangle().fill(Palette.blue).frame(width: 15, height: 15).overlay(Rectangle().stroke(Palette.cream, lineWidth: 2)).rotationEffect(.degrees(45)) }
@@ -306,18 +347,29 @@ private struct StretchableArtwork: View {
 }
 
 struct CraneRig: View {
+    let swaying: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         GeometryReader { proxy in
             let scale = proxy.size.width / 1230
             let anchor = CGPoint(x: 700 * scale, y: 216 * scale)
+            let moving = swaying && !reduceMotion
             ZStack(alignment: .topLeading) {
-                Image("wr_crane_jib").resizable().scaledToFit().frame(width: proxy.size.width, height: 330 * scale)
-                Path { path in
-                    path.move(to: anchor)
-                    path.addLine(to: CGPoint(x: anchor.x, y: proxy.size.height - 21))
-                }.stroke(Palette.navy, lineWidth: 1.5)
-                Image("wr_crane_hook").resizable().scaledToFit().frame(width: 18, height: 23)
-                    .position(x: anchor.x, y: proxy.size.height - 11.5)
+                Image("wr_crane_jib").resizable().scaledToFit()
+                    .frame(width: proxy.size.width, height: 330 * scale)
+                TimelineView(.animation(minimumInterval: 1.0 / 20, paused: !moving)) { timeline in
+                    let phase = timeline.date.timeIntervalSinceReferenceDate * 2 * .pi / 4.8
+                    let hookX = anchor.x + (moving ? CGFloat(sin(phase)) * 3.5 : 0)
+                    ZStack {
+                        Path { path in
+                            path.move(to: anchor)
+                            path.addLine(to: CGPoint(x: hookX, y: proxy.size.height - 21))
+                        }.stroke(Palette.navy, lineWidth: 1.5)
+                        Image("wr_crane_hook").resizable().scaledToFit().frame(width: 18, height: 23)
+                            .position(x: hookX, y: proxy.size.height - 11.5)
+                    }
+                }
             }
         }.accessibilityHidden(true)
     }

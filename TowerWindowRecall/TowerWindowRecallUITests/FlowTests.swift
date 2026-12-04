@@ -243,6 +243,7 @@ final class FlowTests: XCTestCase {
             try tap("History")
             try segmented("Attempts")
             try segmented("Focus")
+            try tap("Filters")
             try selectMenu(field: "Source", desired: "Practice")
             try selectMenu(field: "Facade", desired: "4 × 6")
             try selectMenu(field: "Study", desired: "Guided")

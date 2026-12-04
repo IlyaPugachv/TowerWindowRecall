@@ -12,13 +12,24 @@ struct CampaignFinaleView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 18) {
-                Text("Tower Complete").font(.system(.largeTitle, design: .rounded, weight: .heavy))
-                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                Text("Five districts. One unforgettable skyline.").multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 18) {
+                ConstructionPanel {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 10) {
+                            Image(decorative: "wr_ui_district_token")
+                                .resizable().scaledToFit().frame(width: 46, height: 46)
+                            Text("Tower Complete").font(.yardDisplay(.largeTitle))
+                                .accessibilityAddTraits(.isHeader)
+                        }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { totals }
+                            VStack(alignment: .leading, spacing: 4) { totals }
+                        }
+                    }
+                }
                 ZStack(alignment: .top) {
                     TowerIllustration(floors: app.archive.floors, district: 5, completed: roofPlaced)
-                        .frame(height: 370)
+                        .frame(height: 306)
                     if beaconLit {
                         Image(systemName: "sparkle").font(.system(size: 38)).foregroundStyle(Palette.gold)
                             .shadow(color: Palette.gold.opacity(0.7), radius: 16).offset(y: 8)
@@ -26,16 +37,15 @@ struct CampaignFinaleView: View {
                     }
                 }
                 ConstructionPanel {
-                    VStack(spacing: 14) {
-                        Text("Floors \(app.archive.floors)/30").font(.system(.title2, design: .rounded, weight: .bold))
-                        Label("Stars \(app.archive.stars)/90", systemImage: "star.fill").font(.title3.bold())
+                    VStack(alignment: .leading, spacing: 12) {
                         ForEach(app.catalog?.districts ?? []) { district in
                             HStack {
                                 Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 32, height: 32).accessibilityHidden(true)
                                 Text(district.title)
                                 Spacer()
                                 Text("\(district.levelIDs.reduce(0) { $0 + app.archive.bestStars(for: $1) })/18").monospacedDigit()
-                            }.font(.subheadline)
+                            }.font(.yardBody(.subheadline))
+                            if district.id != app.catalog?.districts.last?.id { Divider() }
                         }
                     }
                 }
@@ -53,9 +63,9 @@ struct CampaignFinaleView: View {
                     Task { await app.startEndless(); starting = false }
                 }.disabled(starting)
                 ConstructionButton(title: "Home", systemImage: "house.fill", secondary: true) { onNavigate(.home) }
-            }.padding(24).frame(maxWidth: 450).frame(maxWidth: .infinity)
+            }.font(.yardBody(.body)).padding(24).frame(maxWidth: 450).frame(maxWidth: .infinity)
         }
-        .background { SceneBackground(district: 5) }
+        .background { SceneBackground(district: 5, paused: app.session != nil) }
         .foregroundStyle(Palette.navy)
         .onAppear { beginFinale() }
         .onDisappear { finaleTask?.cancel(); AudioFeedback.shared.stopEffects() }
@@ -69,16 +79,22 @@ struct CampaignFinaleView: View {
         }
     }
 
+    @ViewBuilder private var totals: some View {
+        Text("Floors \(app.archive.floors)/30").font(.yardDisplay(.title2)).monospacedDigit()
+        Label("Stars \(app.archive.stars)/90", systemImage: "star.fill")
+            .font(.yardDisplay(.title2)).monospacedDigit().foregroundStyle(Palette.inkBlue)
+    }
+
     private func beginFinale() {
         finaleTask?.cancel()
-        guard app.session == nil else { return }
+        guard app.session == nil, scenePhase == .active else { return }
         if app.archive.finalePresented { roofPlaced = true; beaconLit = true; return }
         finaleTask = Task { @MainActor in
             do { try await Task.sleep(for: .milliseconds(reduceMotion ? 80 : 430)) } catch { return }
-            withAnimation(.easeOut(duration: reduceMotion ? 0.1 : 0.28)) { roofPlaced = true }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.28)) { roofPlaced = true }
             do { try await Task.sleep(for: .milliseconds(reduceMotion ? 80 : 320)) } catch { return }
             guard scenePhase == .active, app.session == nil, !Task.isCancelled else { return }
-            withAnimation(.easeOut(duration: 0.22)) { beaconLit = true }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) { beaconLit = true }
             AudioFeedback.shared.play(.districtComplete)
             AudioFeedback.shared.impact(success: true)
             await app.markFinalePresented()

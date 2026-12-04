@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A repeating construction vignette, not a measure of loading progress.
+/// The same illustrated site accompanies loading and the first introduction page.
 struct LoadingSiteView: View {
     let error: String?
     let allowsReset: Bool
@@ -8,95 +8,87 @@ struct LoadingSiteView: View {
     let onReset: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         GeometryReader { geometry in
             let compact = geometry.size.height < 680
-            VStack(spacing: compact ? 10 : 14) {
-                Spacer(minLength: 0)
-                title
-                LoadingTowerVignette(isAnimating: error == nil && !reduceMotion && scenePhase == .active)
-                    .frame(height: min(370, geometry.size.height * (error == nil ? 0.43 : 0.22)))
-                    .accessibilityHidden(true)
-                if let error {
-                    errorPanel(error)
-                } else {
-                    loadingIndicator
+            let needsScroll = error != nil && (compact || typeSize.isAccessibilitySize)
+            if needsScroll {
+                ScrollView {
+                    loadingContent(height: geometry.size.height, compact: true)
+                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
                 }
-                Spacer(minLength: 0)
-                if error == nil {
-                    Text("LOOK. REMEMBER. BUILD.")
-                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                        .tracking(2.2)
-                        .foregroundStyle(Palette.navy.opacity(0.75))
-                        .accessibilityHidden(true)
-                }
+                .scrollBounceBehavior(.basedOnSize)
+            } else {
+                loadingContent(height: geometry.size.height, compact: compact)
+                    .frame(width: geometry.size.width, height: geometry.size.height)
             }
-            .padding(.horizontal, 24)
-            .padding(.vertical, compact ? 16 : 24)
-            .frame(width: geometry.size.width, height: geometry.size.height)
         }
         .background {
-            SceneBackground(district: 1)
-                .overlay {
-                    LinearGradient(colors: [Palette.blue.opacity(0.1), .clear, Palette.cream.opacity(0.9)],
-                                   startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-                }
+            SceneBackground(district: 1, paused: error != nil || scenePhase != .active || reduceMotion)
         }
         .foregroundStyle(Palette.navy)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .statusBarHidden(true)
     }
 
-    private var title: some View {
-        VStack(spacing: 0) {
-            Text("TOWER")
-                .font(.system(size: 53, weight: .black, design: .rounded))
-                .tracking(1)
-                .foregroundStyle(LinearGradient(colors: [Palette.cream, Palette.gold], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Palette.navy, radius: 0, x: 0, y: 4)
-                .shadow(color: Palette.blue.opacity(0.5), radius: 14, y: 6)
-            Text("WINDOW RECALL")
-                .font(.system(size: 17, weight: .heavy, design: .rounded))
-                .tracking(3)
-                .foregroundStyle(Palette.cream)
-                .padding(.horizontal, 20).padding(.vertical, 9)
-                .background(Palette.navy, in: Capsule())
-                .overlay(Capsule().strokeBorder(Palette.gold.opacity(0.8), lineWidth: 2))
-                .rotationEffect(.degrees(-2))
+    private func loadingContent(height: CGFloat, compact: Bool) -> some View {
+        VStack(spacing: compact ? 12 : 18) {
+            Spacer(minLength: 0)
+            title
+            ConstructionVignette(animate: error == nil && !reduceMotion && scenePhase == .active)
+                .frame(height: min(370, height * (error == nil ? 0.43 : 0.22)))
+            if let error {
+                errorPanel(error)
+            } else {
+                loadingIndicator
+            }
+            Spacer(minLength: 0)
         }
-        .minimumScaleFactor(0.75)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Tower Window Recall")
-        .accessibilityAddTraits(.isHeader)
+        .padding(.horizontal, 22)
+        .padding(.vertical, compact ? 12 : 20)
+        .frame(maxWidth: 480)
+    }
+
+    private var title: some View {
+        Text("Tower Window Recall")
+            .font(.yardDisplay(.largeTitle))
+            .foregroundStyle(Palette.navy)
+            .minimumScaleFactor(0.75)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 11)
+            .arcadePanel()
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var loadingIndicator: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             TimelineView(.animation(minimumInterval: 1.0 / 30,
-                                    paused: reduceMotion || scenePhase != .active)) { timeline in
-                let time = reduceMotion ? 0 : timeline.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 12) {
+                                    paused: reduceMotion || scenePhase != .active)) { frame in
+                let time = frame.date.timeIntervalSinceReferenceDate
+                HStack(spacing: 6) {
                     ForEach(0..<3) { index in
-                        let glow = (sin(time * .pi * 2 / 1.8 - Double(index) * 1.1) + 1) / 2
-                        RoundedRectangle(cornerRadius: 9)
-                            .fill(LinearGradient(colors: [Palette.cream, Palette.gold],
-                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 26, height: 34)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 9).strokeBorder(Palette.navy, lineWidth: 3)
-                            }
-                            .overlay {
-                                Rectangle().fill(Palette.navy).frame(width: 3)
-                                Rectangle().fill(Palette.navy).frame(height: 3)
-                            }
-                            .shadow(color: Palette.gold.opacity(glow * 0.65), radius: 10)
-                            .offset(y: reduceMotion ? 0 : -6 * glow)
+                        let wave = (cos(time * .pi - Double(index) * 0.8) + 1) / 2
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(Palette.gold)
+                            .frame(width: 11, height: 14)
+                            .opacity(reduceMotion ? 1 : 0.45 + 0.55 * wave)
+                            .offset(y: reduceMotion ? 0 : -2 * wave)
                     }
                 }
             }
             Text("Warming up the site…")
-                .font(.system(.subheadline, design: .rounded, weight: .bold))
+                .font(.yardBody(.subheadline).weight(.semibold))
+                .foregroundStyle(Palette.cream)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 10)
+        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Palette.sky.opacity(0.7), lineWidth: 1.5)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading Tower Window Recall")
@@ -105,7 +97,7 @@ struct LoadingSiteView: View {
     private func errorPanel(_ message: String) -> some View {
         ConstructionPanel {
             VStack(spacing: 12) {
-                Text(message).font(.subheadline).multilineTextAlignment(.center)
+                Text(message).font(.yardBody(.subheadline)).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 ConstructionButton("Try Again", action: onRetry)
                 if allowsReset {
@@ -116,60 +108,24 @@ struct LoadingSiteView: View {
     }
 }
 
-private struct LoadingTowerVignette: View {
-    let isAnimating: Bool
+struct ConstructionVignette: View {
+    let animate: Bool
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isAnimating)) { timeline in
-            let time = isAnimating ? timeline.date.timeIntervalSinceReferenceDate : 0
-            let phase = time * .pi * 2 / 2.4
-            GeometryReader { geometry in
-                let side = min(geometry.size.width, geometry.size.height)
-                ZStack {
-                    Circle()
-                        .fill(RadialGradient(colors: [Palette.cream.opacity(0.95), Palette.gold.opacity(0.32), .clear],
-                                             center: .center, startRadius: 0, endRadius: side * 0.58))
-                        .frame(width: side * 1.3, height: side * 1.3)
-                    sunbeams(side: side)
-                        .rotationEffect(.degrees(isAnimating ? time * 5 : 0))
-                    Ellipse().fill(Palette.navy.opacity(0.15))
-                        .frame(width: side * 0.65, height: 18)
-                        .blur(radius: 7)
-                        .scaleEffect(x: isAnimating ? 1 - sin(phase) * 0.06 : 1)
-                        .offset(y: side * 0.43)
-                    Image("wr_onboarding_build")
-                        .resizable().scaledToFit()
-                        .frame(width: side * 1.08, height: side * 1.08)
-                        .shadow(color: Palette.blue.opacity(0.22), radius: 12, y: 14)
-                        .offset(y: isAnimating ? sin(phase) * 7 : 0)
-                        .rotationEffect(.degrees(isAnimating ? sin(phase) * 1.2 : 0))
-                    ForEach(0..<3) { index in
-                        let angle = Double(index) * .pi * 2 / 3 + .pi / 6
-                        Image("wr_ui_star").resizable().scaledToFit()
-                            .frame(width: index == 1 ? 32 : 23)
-                            .rotationEffect(.degrees(isAnimating ? sin(phase + Double(index)) * 14 : 0))
-                            .scaleEffect(isAnimating ? 0.92 + sin(phase + Double(index)) * 0.08 : 1)
-                            .shadow(color: Palette.gold.opacity(0.6), radius: 9)
-                            .offset(x: cos(angle) * side * 0.45,
-                                    y: sin(angle) * side * 0.4 + (isAnimating ? cos(phase + Double(index)) * 6 : 0))
-                    }
-                }.frame(width: geometry.size.width, height: geometry.size.height)
+        GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { frame in
+                let wave = animate ? sin(frame.date.timeIntervalSinceReferenceDate * .pi / 2.4) : 0
+                Image(decorative: "wr_onboarding_build")
+                    .resizable().scaledToFit()
+                    .frame(width: side * 0.95, height: side * 0.95)
+                    .shadow(color: Palette.navy.opacity(0.32), radius: 5, y: 4)
+                    .rotationEffect(.degrees(wave * 0.45), anchor: .bottom)
+                    .offset(y: wave * 2)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
+        .accessibilityHidden(true)
         .allowsHitTesting(false)
-    }
-
-    private func sunbeams(side: CGFloat) -> some View {
-        ZStack {
-            ForEach(0..<10) { index in
-                UnevenRoundedRectangle(topLeadingRadius: 2, bottomLeadingRadius: 16,
-                                       bottomTrailingRadius: 16, topTrailingRadius: 2)
-                    .fill(LinearGradient(colors: [Palette.cream.opacity(0.32), .clear],
-                                         startPoint: .bottom, endPoint: .top))
-                    .frame(width: side * 0.13, height: side * 0.58)
-                    .offset(y: -side * 0.27)
-                    .rotationEffect(.degrees(Double(index) * 36))
-            }
-        }
     }
 }

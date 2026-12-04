@@ -12,9 +12,10 @@ struct PracticeSetupView: View {
     private var preview: Pattern { Pattern(rule: configuration.rule, grid: configuration.grid) }
     private var ruleBinding: Binding<MemoryRule> {
         Binding(get: { configuration.rule }, set: { rule in
+            guard rule != configuration.rule else { return }
             configurations[configuration.rule] = configuration
             let previous = configuration
-            withAnimation(reduceMotion ? .linear(duration: 0.1) : .easeInOut(duration: 0.2)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                 configuration = configurations[rule] ?? app.archive.practice(for: rule)
             }
             app.practiceSetupRule = rule
@@ -27,50 +28,67 @@ struct PracticeSetupView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            ScreenHeading(title: "Practice", subtitle: "Build confidence at your own pace") { saveAndLeave() }
+            ScreenHeading(title: "Practice") { saveAndLeave() }
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 16) {
                     ConstructionPanel {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text("Challenge").font(.headline)
-                            Picker("Challenge", selection: ruleBinding) {
-                                ForEach(MemoryRule.allCases) { Text($0.shortTitle).tag($0) }
-                            }.pickerStyle(.segmented)
-                            Text(configuration.rule.instruction).font(.subheadline)
-                            Divider()
-                            Picker("Facade", selection: $configuration.grid) {
-                                ForEach(FacadeSize.all) { Text($0.title).tag($0) }
-                            }.pickerStyle(.segmented).accessibilityLabel("Facade size")
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .center, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    sectionTitle("Challenge")
+                                    Text(configuration.rule.instruction)
+                                        .font(.yardBody(.subheadline))
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer(minLength: 0)
+                                Image(decorative: "wr_onboarding_\(configuration.rule.rawValue)")
+                                    .resizable().scaledToFit().frame(width: 72, height: 58)
+                                    .id(configuration.rule).transition(.opacity)
+                            }
+                            YardInlinePicker("Challenge", choices: MemoryRule.allCases, selection: ruleBinding, title: \.shortTitle)
+                        }
+                    }
+                    ConstructionPanel {
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionTitle("Facade")
+                            YardInlinePicker("Facade size", choices: FacadeSize.all, selection: $configuration.grid, title: \.title)
                             if configuration.rule == .sequence {
                                 Stepper("Steps: \(configuration.sequenceLength)", value: $configuration.sequenceLength, in: 2...12)
-                                Picker("Tempo", selection: $configuration.tempo) {
-                                    ForEach(SequenceTempo.allCases) { Text($0.title).tag($0) }
-                                }.pickerStyle(.segmented)
+                                sectionTitle("Tempo")
+                                YardInlinePicker("Tempo", choices: SequenceTempo.allCases, selection: $configuration.tempo, title: \.title)
                                 Text("\(configuration.tempo.pulseOnMs) ms light · \(configuration.tempo.pulseGapMs) ms between signals")
-                                    .font(.caption.monospacedDigit())
+                                    .font(.yardBody(.caption)).monospacedDigit()
                             } else {
                                 Stepper("Targets: \(configuration.targetCount)", value: $configuration.targetCount, in: configuration.targetRange)
                                 if configuration.rule == .focus {
                                     Stepper("Distractors: \(configuration.distractorCount)", value: $configuration.distractorCount, in: configuration.distractorRange)
                                 }
-                                Picker("Study time", selection: $configuration.revealMs) {
-                                    ForEach([3000, 4000, 6000, 8000], id: \.self) { Text("\($0 / 1000)s").tag($0) }
-                                }.pickerStyle(.segmented).accessibilityLabel("Study duration")
+                                sectionTitle("Study time")
+                                YardInlinePicker("Study duration", choices: [3000, 4000, 6000, 8000], selection: $configuration.revealMs) { "\($0 / 1000)s" }
                             }
                             Divider()
-                            Toggle("Guided Study", isOn: $configuration.guided).tint(Palette.blue)
+                            Toggle("Guided Study", isOn: $configuration.guided)
+                                .font(.yardBody(.headline)).tint(Palette.inkBlue)
                             Text(configuration.guided ? "You decide when to hide the pattern. In Sequence, advance one signal at a time." : "Study the pattern for the selected time, then recall it without a timer.")
-                                .font(.footnote)
+                                .font(.yardBody(.footnote)).fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    VStack(spacing: 8) {
-                        Text("Your practice facade").font(.headline)
+                    VStack(alignment: .leading, spacing: 10) {
+                        sectionTitle("Your practice facade")
                         FacadeBoard(pattern: preview)
                             .frame(height: CGFloat(configuration.grid.rows * 48 + 30))
-                        Text("A new pattern is created when you start.").font(.footnote)
+                        Text("A new pattern is created when you start.").font(.yardBody(.footnote))
                     }
-                    if let message = app.message { Text(message).font(.footnote) }
-                }.padding(20)
+                    .padding(14).frame(maxWidth: .infinity, alignment: .leading)
+                    .arcadePanel()
+                    if let message = app.message {
+                        Text(message).font(.yardBody(.footnote)).padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading).arcadePanel()
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
             }
             ConstructionButton(title: "Start Practice", systemImage: "play.fill") {
                 guard !starting else { return }
@@ -78,9 +96,13 @@ struct PracticeSetupView: View {
                 configurations[configuration.rule] = configuration
                 starting = true
                 Task { await app.startPractice(configuration); starting = false }
-            }.disabled(starting).padding(.horizontal, 20).padding(.vertical, 10)
+            }
+            .disabled(starting)
+            .frame(maxWidth: 580)
+            .padding(.horizontal, 20).padding(.vertical, 10)
         }
-        .background { SceneBackground(district: 1) }
+        .background { SceneBackground(district: 1, paused: app.session != nil) }
+        .font(.yardBody(.body))
         .foregroundStyle(Palette.navy)
         .onAppear {
             guard !loaded else { return }
@@ -106,6 +128,10 @@ struct PracticeSetupView: View {
             let snapshot = configuration
             Task { await app.savePracticeConfiguration(snapshot) }
         }
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.yardDisplay(.title3)).accessibilityAddTraits(.isHeader)
     }
 
     private func saveAndLeave() {

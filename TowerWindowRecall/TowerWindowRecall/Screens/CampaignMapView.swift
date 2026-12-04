@@ -9,7 +9,6 @@ struct CampaignMapView: View {
     @State private var districtSummary: DistrictDefinition?
     @State private var locked = false
     @State private var starting = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -28,12 +27,16 @@ struct CampaignMapView: View {
                     Image("wr_foundation_platform").resizable().scaledToFit().frame(height: 110).accessibilityHidden(true)
                 }
                 .scrollTargetLayout()
-                .padding(20)
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .frame(maxWidth: 620)
+                .frame(maxWidth: .infinity)
             }
             .scrollPosition(id: $scrollPosition, anchor: .top)
             .onChange(of: scrollPosition) { _, value in if let value { storedPosition = value } }
         }
-        .background { SceneBackground(district: min(5, app.archive.floors / 6 + 1)) }
+        .background { SceneBackground(district: min(5, app.archive.floors / 6 + 1),
+                                      paused: selectedLevel != nil || districtSummary != nil || app.session != nil) }
+        .font(.yardBody(.body))
         .foregroundStyle(Palette.navy)
         .onAppear {
             if scrollPosition == nil {
@@ -53,28 +56,37 @@ struct CampaignMapView: View {
     }
 
     private func districtSection(_ district: DistrictDefinition) -> some View {
-        ConstructionPanel {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("DISTRICT \(district.number)").font(.caption.weight(.bold)).tracking(2)
-                        Text(district.title).font(.system(.title2, design: .rounded, weight: .bold))
-                        Text("\(district.levelIDs.filter { app.archive.bestStars(for: $0) > 0 }.count)/6 floors · \(district.grid.title)").font(.subheadline)
-                    }
-                    Spacer()
-                    if district.levelIDs.allSatisfy({ app.archive.bestStars(for: $0) > 0 }) {
-                        Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 54, height: 54)
-                            .overlay { Image(systemName: districtSymbol(district.number)).font(.system(size: 20)).foregroundStyle(Palette.navy) }
-                            .accessibilityLabel("District complete")
-                    }
+        let completed = district.levelIDs.filter { app.archive.bestStars(for: $0) > 0 }.count
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("DISTRICT \(district.number)")
+                        .font(.yardBody(.caption)).fontWeight(.semibold).tracking(1)
+                    Text(district.title)
+                        .font(.yardDisplay(.title2)).accessibilityAddTraits(.isHeader)
+                    Text("\(completed)/6 floors · \(district.grid.title)").font(.yardBody(.subheadline))
                 }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 16) {
-                    ForEach(district.levelIDs, id: \.self) { id in
-                        if let level = app.catalog?.level(id) { levelNode(level) }
-                    }
+                Spacer(minLength: 0)
+                if completed == district.levelIDs.count {
+                    Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 48, height: 48)
+                        .overlay { Image(systemName: districtSymbol(district.number)).font(.title3).foregroundStyle(Palette.navy) }
+                        .accessibilityLabel("District complete")
+                } else if !typeSize.isAccessibilitySize {
+                    Image(decorative: String(format: "wr_background_%02d", district.number))
+                        .resizable().scaledToFill()
+                        .frame(width: 88, height: 62, alignment: .bottom)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
                 }
             }
-        }.id(district.id)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 1 : 3), spacing: 8) {
+                ForEach(district.levelIDs, id: \.self) { id in
+                    if let level = app.catalog?.level(id) { levelNode(level) }
+                }
+            }
+        }
+        .padding(14)
+        .arcadePanel()
+        .id(district.id)
     }
 
     private func levelNode(_ level: LevelDefinition) -> some View {
@@ -82,80 +94,117 @@ struct CampaignMapView: View {
         let stars = app.archive.bestStars(for: level.id)
         let build = app.archive.activeCampaignBuilds[level.id]
         let current = level.id == app.archive.currentLevelID && app.archive.floors < 30
+        let status = build?.status == .active ? "In progress" : build?.status == .collapsed ? "Rebuild" : stars > 0 ? "Completed" : unlocked ? "Available" : "Locked"
         return Button {
             AudioFeedback.shared.play(.uiTap)
             if unlocked { selectedLevel = level } else { locked = true }
         } label: {
             VStack(spacing: 5) {
                 ZStack {
-                    Image("wr_ui_map_node").resizable().scaledToFit()
-                    Circle().stroke(current ? Palette.gold : .clear, lineWidth: 4).padding(2)
-                    VStack(spacing: 1) {
-                        Text("\(level.number)").font(.system(size: 20, weight: .heavy, design: .rounded))
-                        Image(systemName: unlocked ? level.rule.symbol : "lock.fill").font(.system(size: 13))
-                    }.foregroundStyle(Palette.navy)
+                    Image(decorative: "wr_ui_map_node").resizable().scaledToFit()
+                    VStack(spacing: 0) {
+                        Text("\(level.number)").font(.yardDisplay(.title3)).monospacedDigit()
+                        Image(systemName: unlocked ? level.rule.symbol : "lock.fill")
+                            .font(.yardBody(.caption)).foregroundStyle(unlocked ? Palette.inkBlue : Palette.navy)
+                    }
+                    .padding(5)
                 }
-                .frame(width: 70, height: 70).opacity(unlocked ? 1 : 0.62)
-                StarsView(count: stars).dynamicTypeSize(.large)
-                Text(build?.status == .active ? "In progress" : build?.status == .collapsed ? "Rebuild" : stars > 0 ? "Completed" : unlocked ? "Available" : "Locked")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(Palette.navy)
+                .frame(minHeight: 62)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: typeSize.isAccessibilitySize ? 150 : 78)
+                .saturation(unlocked ? 1 : 0.26)
+                HStack(spacing: 3) {
+                    ForEach(0..<3) { index in
+                        if index < stars {
+                            Image(decorative: "wr_ui_star").resizable().scaledToFit().frame(width: 16, height: 16)
+                        } else {
+                            Image(systemName: "star").font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Palette.navy.opacity(0.65)).frame(width: 16, height: 16)
+                        }
+                    }
+                }
+                Text(status)
+                    .font(.yardBody(.caption)).fontWeight(current ? .bold : .regular)
                     .fixedSize(horizontal: false, vertical: true)
-            }.frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 3).padding(.vertical, 7)
+            .frame(maxWidth: .infinity)
+            .background {
+                if current {
+                    RoundedRectangle(cornerRadius: 12).fill(Palette.gold.opacity(0.24))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.inkBlue, lineWidth: 2) }
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(MapNodeButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("Level \(level.number), \(level.title), \(level.rule.title)")
-        .accessibilityValue("\(stars) stars, \(unlocked ? (build?.status == .active ? "in progress" : "available") : "locked")")
+        .accessibilityValue("\(stars) stars, \(status)")
     }
 
     private func levelDetails(_ level: LevelDefinition) -> some View {
         let build = app.archive.activeCampaignBuilds[level.id]
         let label = build?.status == .collapsed ? "Rebuild" : build?.status == .active ? "Resume" : app.archive.bestStars(for: level.id) > 0 ? "Replay" : "Play"
         return ScrollView {
-          VStack(spacing: 18) {
-            Text("LEVEL \(level.number)").font(.caption.bold()).tracking(2)
-            Text(level.title).font(.system(.title, design: .rounded, weight: .bold)).multilineTextAlignment(.center)
-            Label(level.rule.title, systemImage: level.rule.symbol).font(.headline)
-            Text("\(level.grid.title) · \(level.pattern.signalCount) \(level.rule == .sequence ? "steps" : "targets")")
-            Text(level.rule.instruction).multilineTextAlignment(.center)
-            if build?.status == .active { StabilityMeter(value: build?.stability ?? 3) }
-            StarsView(count: app.archive.bestStars(for: level.id))
-            ConstructionButton(title: label, systemImage: "play.fill") {
-                guard !starting else { return }
-                starting = true
-                Task {
-                    await app.startCampaign(level.id, newCycle: build?.status == .collapsed || build?.status == .completed)
-                    starting = false
-                    if app.session != nil { selectedLevel = nil }
-                }
-            }.disabled(starting)
-            if let message = app.message { Text(message).font(.footnote) }
-            Button("Close") { selectedLevel = nil }.frame(minHeight: 44)
-          }.padding(24).frame(maxWidth: .infinity)
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.cream).foregroundStyle(Palette.navy)
+            VStack(alignment: .leading, spacing: 16) {
+                Text("LEVEL \(level.number)").font(.yardBody(.caption)).fontWeight(.bold).tracking(1)
+                Text(level.title).font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
+                Label(level.rule.title, systemImage: level.rule.symbol).font(.yardBody(.headline))
+                Text("\(level.grid.title) · \(level.pattern.signalCount) \(level.rule == .sequence ? "steps" : "targets")")
+                Text(level.rule.instruction)
+                if build?.status == .active { StabilityMeter(value: build?.stability ?? 3) }
+                StarsView(count: app.archive.bestStars(for: level.id))
+                ConstructionButton(title: label, systemImage: "play.fill") {
+                    guard !starting else { return }
+                    starting = true
+                    Task {
+                        await app.startCampaign(level.id, newCycle: build?.status == .collapsed || build?.status == .completed)
+                        starting = false
+                        if app.session != nil { selectedLevel = nil }
+                    }
+                }.disabled(starting)
+                if let message = app.message { Text(message).font(.yardBody(.footnote)) }
+                Button("Close") { selectedLevel = nil }.frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .padding(18).frame(maxWidth: 560, alignment: .leading)
+            .arcadePanel()
+            .padding(14).frame(maxWidth: .infinity)
+        }
+        .font(.yardBody(.body))
+        .foregroundStyle(Palette.navy)
+        .presentationBackground(Palette.inkBlue)
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
 
     private func districtReward(_ district: DistrictDefinition) -> some View {
-        VStack(spacing: 20) {
-            Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 100, height: 100)
-                .overlay { Image(systemName: districtSymbol(district.number)).font(.system(size: 34)).foregroundStyle(Palette.navy) }
-            Text("District Complete").font(.system(.title, design: .rounded, weight: .bold))
-            Text(district.title).font(.title2.bold())
-            Text("Six new floors. A new horizon.").multilineTextAlignment(.center)
-            ConstructionButton(title: "Continue", systemImage: "arrow.right") {
-                districtSummary = nil
-                let nextID = String(format: "L%02d", district.number * 6 + 1)
-                Task { await app.markDistrictPresented(district.id); await app.startCampaign(nextID) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Image("wr_ui_district_token").resizable().scaledToFit().frame(width: 82, height: 82)
+                    .overlay { Image(systemName: districtSymbol(district.number)).font(.title).foregroundStyle(Palette.navy) }
+                    .accessibilityHidden(true)
+                Text("District Complete").font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
+                Text(district.title).font(.yardDisplay(.title2))
+                Text("Six new floors. A new horizon.")
+                ConstructionButton(title: "Continue", systemImage: "arrow.right") {
+                    districtSummary = nil
+                    let nextID = String(format: "L%02d", district.number * 6 + 1)
+                    Task { await app.markDistrictPresented(district.id); await app.startCampaign(nextID) }
+                }
+                Button("Close") {
+                    districtSummary = nil
+                    Task { await app.markDistrictPresented(district.id) }
+                }.frame(maxWidth: .infinity, minHeight: 44)
             }
-            Button("Close") { districtSummary = nil; Task { await app.markDistrictPresented(district.id) } }.frame(minHeight: 44)
-        }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.cream).foregroundStyle(Palette.navy)
-            .presentationDetents([.medium, .large])
-            .onDisappear { Task { await app.markDistrictPresented(district.id) } }
+            .padding(18).frame(maxWidth: 560, alignment: .leading)
+            .arcadePanel()
+            .padding(14).frame(maxWidth: .infinity)
+        }
+        .font(.yardBody(.body)).foregroundStyle(Palette.navy)
+        .presentationBackground(Palette.inkBlue)
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .onDisappear { Task { await app.markDistrictPresented(district.id) } }
     }
 
     private func presentUnseenDistrict() {
@@ -176,6 +225,6 @@ private struct MapNodeButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .brightness(configuration.isPressed ? -0.07 : 0)
-            .animation(.easeOut(duration: configuration.isPressed ? 0.09 : 0.11), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .easeOut(duration: configuration.isPressed ? 0.09 : 0.15), value: configuration.isPressed)
     }
 }

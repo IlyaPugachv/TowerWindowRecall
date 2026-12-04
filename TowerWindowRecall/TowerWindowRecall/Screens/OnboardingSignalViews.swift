@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A small elevation used only to illustrate order, independently of the exercise pattern.
+/// The numbered windows show order independently of the exercise pattern.
 struct SequenceRoutePreview: View {
     let compact: Bool
     @Environment(\.scenePhase) private var scenePhase
@@ -11,19 +11,10 @@ struct SequenceRoutePreview: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let scale = min(compact ? 1.1 : 1.28, min(proxy.size.width / 224, proxy.size.height / 292))
-            ZStack {
-                facade
-                    .frame(width: 208, height: 194)
-                    .position(x: 112, y: 195)
-                Image(decorative: "wr_onboarding_sequence")
-                    .resizable().scaledToFit()
-                    .frame(width: 224, height: 142)
-                    .position(x: 112, y: 53)
-            }
-            .frame(width: 224, height: 292)
-            .scaleEffect(scale)
-            .frame(width: proxy.size.width, height: proxy.size.height)
+            facade
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .frame(maxWidth: compact ? 204 : 240)
+                .frame(width: proxy.size.width, height: proxy.size.height)
         }
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
@@ -40,21 +31,25 @@ struct SequenceRoutePreview: View {
     }
 
     private var facade: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(LinearGradient(colors: [Palette.window, Palette.navy], startPoint: .top, endPoint: .bottom))
-                .padding(.horizontal, 12).padding(.vertical, 9)
-            VStack(spacing: 4) {
-                ForEach(0..<4, id: \.self) { row in
-                    HStack(spacing: 5) {
-                        ForEach(0..<3, id: \.self) { column in
-                            pane(row * 3 + column)
-                        }
+        VStack(spacing: 5) {
+            ForEach(0..<4, id: \.self) { row in
+                HStack(spacing: 5) {
+                    ForEach(0..<3, id: \.self) { column in
+                        pane(row * 3 + column)
                     }
                 }
             }
-            .padding(.horizontal, 31).padding(.top, 29).padding(.bottom, 22)
-            Image(decorative: "wr_facade_02").resizable()
+        }
+        .padding(9)
+        .background {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .fill(LinearGradient(colors: [Palette.sky, Palette.inkBlue],
+                                     startPoint: .topLeading, endPoint: .bottomTrailing))
+                .shadow(color: Palette.navy.opacity(0.28), radius: 0, y: 3)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 13, style: .continuous)
+                .strokeBorder(Palette.navy, lineWidth: 2)
         }
     }
 
@@ -66,22 +61,23 @@ struct SequenceRoutePreview: View {
         default: nil
         }
         let lit = number != nil && (!animates || number == litStep)
-        let glass = UnevenRoundedRectangle(topLeadingRadius: 9, bottomLeadingRadius: 2,
-                                           bottomTrailingRadius: 2, topTrailingRadius: 9)
+        let glass = RoundedRectangle(cornerRadius: 7, style: .continuous)
         return glass
-            .fill(lit ? Palette.gold : number != nil ? Palette.cream : Palette.window)
-            .overlay(glass.strokeBorder(lit ? Palette.cream : Palette.rim, lineWidth: lit ? 2 : 1))
+            .fill(lit ? Palette.gold : Palette.window)
+            .overlay(glass.strokeBorder(lit ? Palette.cream : Palette.navy, lineWidth: 2))
+            .shadow(color: Palette.navy.opacity(0.35), radius: 0, y: 1)
             .overlay {
                 if let number {
                     Text("\(number)")
-                        .font(.system(size: 19, weight: .heavy, design: .rounded).monospacedDigit())
-                        .foregroundStyle(Palette.navy)
+                        .font(.yardDisplay(.title2).monospacedDigit())
+                        .lineLimit(1).minimumScaleFactor(0.65)
+                        .foregroundStyle(lit ? Palette.navy : Palette.paper)
                 } else {
-                    Rectangle().fill(Palette.rim.opacity(0.55)).frame(width: 1)
-                        .padding(.vertical, 3)
+                    Capsule().fill(Palette.rim.opacity(0.6))
+                        .frame(width: 10, height: 2)
+                        .rotationEffect(.degrees(-40))
                 }
             }
-            .shadow(color: lit ? Palette.gold.opacity(0.5) : .clear, radius: 4)
     }
 }
 
@@ -94,17 +90,17 @@ struct SequenceAnswerStrip: View {
         HStack(spacing: 4) {
             ForEach(0..<length, id: \.self) { index in
                 if index > 0 {
-                    Rectangle().fill(Palette.clay.opacity(0.35)).frame(width: 1, height: 20)
+                    Rectangle().fill(Palette.navy.opacity(0.24)).frame(width: 1, height: 20)
                         .accessibilityHidden(true)
                 }
                 let cell = entered.indices.contains(index) ? entered[index] : nil
                 HStack(spacing: 5) {
-                    Text("\(index + 1).").foregroundStyle(Palette.navy.opacity(0.7))
+                    Text("\(index + 1).").foregroundStyle(Palette.inkBlue)
                     Text(cell.map(grid.shortCoordinate) ?? "—")
                         .fontWeight(.bold)
                         .foregroundStyle(Palette.navy)
                 }
-                .font(.system(.subheadline, design: .rounded).monospacedDigit())
+                .font(.yardBody(.callout).monospacedDigit())
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .ignore)
@@ -114,10 +110,10 @@ struct SequenceAnswerStrip: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .padding(.horizontal, 8)
-        .frame(minHeight: 40)
-        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(alignment: .bottom) {
-            Capsule().fill(Palette.clay.opacity(0.35)).frame(height: 1).padding(.horizontal, 7)
+        .frame(minHeight: 44)
+        .background(Palette.gold.opacity(0.16), in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.inkBlue.opacity(0.42), lineWidth: 1.5)
         }
         .accessibilityElement(children: .contain)
     }
@@ -128,44 +124,57 @@ struct FocusWorkedExample: View {
     private enum Pane { case diamond, empty, circle, marked }
 
     let compact: Bool
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 56
+    @ScaledMetric(relativeTo: .headline) private var labelWidth: CGFloat = 66
 
     var body: some View {
         VStack(spacing: compact ? 8 : 10) {
             exampleRow("Signals", panes: [.diamond, .empty, .circle],
                        description: "From left to right: blue diamond, empty window, gold circle.")
-            Rectangle().fill(Palette.rim.opacity(0.45)).frame(height: 1)
+            Capsule().fill(Palette.inkBlue.opacity(0.20))
+                .frame(height: 2)
                 .accessibilityHidden(true)
             exampleRow("Answer", panes: [.empty, .empty, .marked],
                        description: "Only the right window, where the gold circle appeared, is marked.")
         }
-        .padding(compact ? 10 : 14)
-        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.vertical, compact ? 6 : 8)
         .accessibilityElement(children: .contain)
     }
 
     private func exampleRow(_ title: String, panes: [Pane], description: String) -> some View {
-        HStack(spacing: compact ? 6 : 8) {
-            Text(title)
-                .font(.system(.subheadline, design: .rounded, weight: .bold))
-                .foregroundStyle(Palette.cream)
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .frame(width: min(labelWidth, 114), alignment: .leading)
-            ForEach(panes.indices, id: \.self) { index in
-                sampleWindow(panes[index])
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: compact ? 8 : 12) {
+                Text(title)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(minWidth: labelWidth, alignment: .leading)
+                sampleWindows(panes)
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(title)
+                sampleWindows(panes)
             }
         }
+        .font(.yardBody(.headline))
+        .foregroundStyle(Palette.navy)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
         .accessibilityValue(Text(description))
     }
 
+    private func sampleWindows(_ panes: [Pane]) -> some View {
+        HStack(spacing: compact ? 6 : 8) {
+            ForEach(panes.indices, id: \.self) { index in
+                sampleWindow(panes[index])
+            }
+        }
+    }
+
     private func sampleWindow(_ pane: Pane) -> some View {
-        let glass = RoundedRectangle(cornerRadius: 7)
+        let glass = RoundedRectangle(cornerRadius: 8, style: .continuous)
         return glass
             .fill(pane == .circle ? Palette.gold : Palette.window)
             .overlay(glass.strokeBorder(pane == .marked ? Palette.sky : Palette.rim,
-                                        lineWidth: pane == .marked ? 3 : 1.5))
+                                        lineWidth: pane == .marked ? 3 : 2))
+            .shadow(color: Palette.navy.opacity(0.24), radius: 0, y: 2)
             .overlay {
                 switch pane {
                 case .circle:
@@ -182,7 +191,7 @@ struct FocusWorkedExample: View {
                     EmptyView()
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(minWidth: 44, maxWidth: .infinity)
             .frame(height: compact ? 44 : 52)
     }
 }

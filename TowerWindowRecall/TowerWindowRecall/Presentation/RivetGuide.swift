@@ -280,11 +280,7 @@ private struct RivetCard: View {
             actions.fixedSize(horizontal: false, vertical: true).layoutPriority(1)
         }
         .padding(12)
-        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 19))
-        .overlay {
-            RoundedRectangle(cornerRadius: 19).strokeBorder(Palette.gold, lineWidth: 2)
-                .allowsHitTesting(false).accessibilityHidden(true)
-        }
+        .arcadePanel()
         .shadow(color: Palette.navy.opacity(0.26), radius: 8, y: 4)
         .onAppear {
             withAnimation(reduceMotion ? nil : .spring(response: 0.48, dampingFraction: 0.7)) { arrived = true }
@@ -299,10 +295,10 @@ private struct RivetCard: View {
                 .rotationEffect(.degrees(reduceMotion || arrived ? 0 : -10), anchor: .bottom)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Rivet").font(.caption.bold()).foregroundStyle(Palette.gold)
+                Text("Rivet").font(.yardDisplay(.headline)).foregroundStyle(Palette.navy)
                 Text(message)
-                    .font(.system(.subheadline, design: .rounded, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .font(.yardBody(.subheadline))
+                    .foregroundStyle(Palette.navy)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -315,7 +311,7 @@ private struct RivetCard: View {
         HStack(spacing: 12) {
             Button(action: onSkip) {
                 Text("Skip tour")
-                    .foregroundStyle(Palette.cream)
+                    .foregroundStyle(Palette.navy)
                     .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityHint("Turns off all remaining Rivet tips")
@@ -323,12 +319,13 @@ private struct RivetCard: View {
             Button(action: onContinue) {
                 Text("Continue")
                     .padding(.horizontal, 16).frame(minHeight: 44)
-                    .foregroundStyle(Palette.navy).background(Palette.gold, in: Capsule())
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(ConstructionButtonStyle(secondary: false, rivetStep: nil))
             .accessibilityHint("Closes this tip")
             .accessibilityIdentifier("rivet.continue")
         }
-        .font(.system(.subheadline, design: .rounded, weight: .bold))
+        .font(.yardBody(.subheadline).weight(.semibold))
         .buttonStyle(.plain)
     }
 }

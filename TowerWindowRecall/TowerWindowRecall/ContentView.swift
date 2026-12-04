@@ -13,9 +13,10 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             if app.loading || !resourcesReady || app.loadError != nil {
-                loadingView
+                loadingView.transition(.opacity)
             } else if !app.archive.onboardingCompleted {
                 OnboardingView(app: app) { path = [] }
+                    .transition(.opacity)
             } else {
                 ZStack {
                     NavigationStack(path: $path) {
@@ -25,22 +26,34 @@ struct ContentView: View {
                                 screen(destination)
                                     .navigationBarTitleDisplayMode(.inline)
                                     .toolbar(.visible, for: .navigationBar)
+                                    .toolbarBackground(Palette.cream, for: .navigationBar)
+                                    .toolbarBackground(.visible, for: .navigationBar)
                             }
-                    }.tint(Palette.navy)
+                    }.tint(Palette.inkBlue)
                         .allowsHitTesting(app.session == nil)
                         .accessibilityHidden(app.session != nil)
                     if let session = app.session {
                         GameplayView(app: app, session: session, onNavigate: navigate)
-                            .id(ObjectIdentifier(session)).zIndex(1)
+                            .id(ObjectIdentifier(session))
+                            .zIndex(1)
+                            .transition(.asymmetric(insertion: .opacity, removal: .identity))
                     }
                 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: app.session != nil)
+                .transition(.opacity)
             }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: app.archive.onboardingCompleted)
+        .overlay {
             if scenePhase != .active && resourcesReady {
                 Palette.navy.ignoresSafeArea()
                     .overlay(Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98))
                     .accessibilityLabel("Game paused")
             }
         }
+        .background(Palette.cream.ignoresSafeArea())
+        .font(.yardBody(.body))
+        .tint(Palette.inkBlue)
         .preferredColorScheme(.light)
         .statusBarHidden(true)
         .task {
@@ -72,8 +85,8 @@ struct ContentView: View {
         .safeAreaInset(edge: .bottom) {
             if let message = app.message {
                 HStack {
-                    Text(message).font(.caption).frame(maxWidth: .infinity, alignment: .leading)
-                    if !message.hasPrefix("Local storage is unavailable") { Button("Dismiss") { app.message = nil }.font(.caption.bold()) }
+                    Text(message).font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading)
+                    if !message.hasPrefix("Local storage is unavailable") { Button("Dismiss") { app.message = nil }.font(.yardBody(.caption).bold()) }
                 }.padding(12).background(Palette.cream).foregroundStyle(Palette.navy)
             }
         }
@@ -104,7 +117,7 @@ struct ContentView: View {
         await app.load()
         guard app.loadError == nil else { return }
         _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
-        _ = UIImage(named: "wr_background_01")?.preparingForDisplay()
+        _ = UIImage(named: "wr_tower_city")?.preparingForDisplay()
         await AudioFeedback.shared.prepare()
         AudioFeedback.shared.configure(app.archive.settings)
         // Resource preparation runs during the intro. Slow storage still has to finish safely.
@@ -114,13 +127,13 @@ struct ContentView: View {
             catch { return }
         }
         guard !Task.isCancelled else { return }
-        withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.35)) { resourcesReady = true }
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { resourcesReady = true }
     }
     private func navigate(_ destination: AppRoute) {
         if destination == .home { app.endPracticeSession() }
         guard (path.last ?? .home) != destination else { return }
         AudioFeedback.shared.stopEffects()
         AudioFeedback.shared.setObserving(false)
-        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .easeInOut(duration: 0.32)) { path = destination == .home ? [] : [destination] }
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.32)) { path = destination == .home ? [] : [destination] }
     }
 }

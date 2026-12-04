@@ -9,7 +9,6 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .body) private var copyScale: CGFloat = 1
     @State private var page = 0
     @State private var pageDirection: CGFloat = 1
     @State private var phase: TutorialPhase = .ready
@@ -33,18 +32,28 @@ struct OnboardingView: View {
             let compact = proxy.size.height < 760 || typeSize.isAccessibilitySize
             VStack(spacing: compact ? 4 : 10) {
                 pageNavigation
-                lessonContent(compact: compact)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-                    .highPriorityGesture(pageSwipe)
+                if typeSize.isAccessibilitySize || proxy.size.height < 630 {
+                    ScrollView {
+                        lessonContent(compact: compact)
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .simultaneousGesture(pageSwipe)
+                } else {
+                    lessonContent(compact: compact)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        .contentShape(Rectangle())
+                        .highPriorityGesture(pageSwipe)
+                }
                 pageActions
             }
             .padding(.horizontal, compact ? 18 : 24)
             .padding(.top, 4)
             .padding(.bottom, 8)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
         }
         .background {
-            SceneBackground(district: 1, paused: phase == .study || phase == .answer, motionSpeed: 1.35)
+            SceneBackground(district: 1, paused: page != 0 || scenePhase != .active || reduceMotion)
         }
         .foregroundStyle(Palette.navy)
         .rivetTour(step: !replay && page == 0 && !finished ? .welcome : nil,
@@ -61,141 +70,112 @@ struct OnboardingView: View {
     }
 
     private var pageNavigation: some View {
-        HStack(spacing: 12) {
-            if page == 0 {
-                Color.clear.frame(width: 70, height: 44).accessibilityHidden(true)
-            } else {
-                Button { changePage(page - 1) } label: {
-                    Label("Back", systemImage: "chevron.left")
-                        .frame(minWidth: 70, minHeight: 44)
-                        .background(Palette.cream, in: Capsule())
-                        .contentShape(Capsule())
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                if page == 0 {
+                    Color.clear.frame(width: 70, height: 44).accessibilityHidden(true)
+                } else {
+                    Button { changePage(page - 1) } label: {
+                        Label("Back", systemImage: "chevron.left")
+                            .frame(minWidth: 70, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                }
+                Spacer(minLength: 0)
+                Text("\(page + 1) / \(titles.count)")
+                    .font(.yardDisplay(.headline).monospacedDigit())
+                    .foregroundStyle(Palette.gold)
+                    .accessibilityLabel("Introduction, page \(page + 1) of \(titles.count)")
+                Spacer(minLength: 0)
+                Button { finish() } label: {
+                    Text(replay ? "Close" : "Skip")
+                        .frame(minWidth: 70, minHeight: 44, alignment: .trailing)
+                        .contentShape(Rectangle())
                 }
             }
-            Spacer(minLength: 0)
-            Text("\(page + 1) / 5")
-                .font(.system(size: 14, weight: .heavy, design: .rounded).monospacedDigit())
-                .padding(.horizontal, 15).padding(.vertical, 7)
-                .background(Palette.cream, in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1.5))
-                .accessibilityLabel("Introduction, page \(page + 1) of 5")
-            Spacer(minLength: 0)
-            Button { finish() } label: {
-                Text(replay ? "Close" : "Skip")
-                    .frame(minWidth: 70, minHeight: 44)
-                    .background(Palette.cream, in: Capsule())
-                    .contentShape(Capsule())
+            .font(.yardBody(.subheadline).weight(.semibold))
+            .buttonStyle(.plain)
+            .foregroundStyle(Palette.cream)
+
+            HStack(spacing: 4) {
+                ForEach(titles.indices, id: \.self) { index in
+                    Capsule()
+                        .fill(index <= page ? Palette.gold : Palette.cream.opacity(0.28))
+                        .frame(height: 4)
+                }
             }
+            .accessibilityHidden(true)
         }
-        .font(.system(size: 16, weight: .bold, design: .rounded))
-        .buttonStyle(.plain)
-        .foregroundStyle(Palette.navy)
-        .tint(Palette.navy)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Palette.sky.opacity(0.6), lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
     }
 
-    @ViewBuilder private func lessonContent(compact: Bool) -> some View {
-        VStack(spacing: compact ? 8 : 14) {
-            if page == 0 {
-                introductionHeading(compact: compact)
-                OnboardingHeroArtwork(asset: "wr_onboarding_build", animate: scenePhase == .active && !reduceMotion)
-                    .frame(maxHeight: .infinity)
-                HStack(spacing: 8) {
-                    introductionBadge("Look", symbol: "eye.fill")
-                    introductionBadge("Recall", symbol: "sparkles")
-                    introductionBadge("Build", symbol: "building.2.fill")
-                }
-                Text(descriptions[0])
-                    .font(copyFont(compact ? 16 : 18, weight: .semibold))
-                    .foregroundStyle(Palette.navy)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity)
-                    .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.gold, lineWidth: 1.5))
-            } else if page == 1 {
-                recallHeading(compact: compact)
+    private func lessonContent(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: compact ? 9 : 14) {
+            lessonHeading(compact: compact)
+
+            switch page {
+            case 0:
+                ConstructionVignette(animate: scenePhase == .active && !reduceMotion)
+                    .frame(height: typeSize.isAccessibilitySize ? 174 : nil)
+                    .frame(minHeight: 150, maxHeight: .infinity)
+                    .clipped()
+                    .padding(.bottom, 4)
+            case 1:
                 recallLesson(compact: compact)
-            } else if page == 2 {
+            case 2:
                 sequenceLesson(compact: compact)
-            } else if page == 3 {
+            case 3:
                 focusLesson(compact: compact)
-            } else {
-                introductionHeading(compact: compact)
+            default:
                 closingLesson(compact: compact)
             }
+
             if let message = app.message {
-                Text(message).font(.system(size: 12, weight: .medium))
-                    .multilineTextAlignment(.center).lineLimit(3).minimumScaleFactor(0.85)
+                Text(message).font(.yardBody(.caption))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .arcadePanel()
             }
         }
         .id(page)
         .transition(lessonTransition)
     }
 
-    private func introductionHeading(compact: Bool) -> some View {
-        VStack(spacing: 9) {
-            Text(page == 0 ? "A SKYLINE BUILT BY YOU" : "ONE FLOOR AT A TIME")
-                .font(.system(size: compact ? 11 : 12, weight: .black, design: .rounded))
-                .tracking(1.7)
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(Palette.gold, in: Capsule())
-                .shadow(color: Palette.clay.opacity(0.18), radius: 0, y: 3)
+    private func lessonHeading(compact: Bool) -> some View {
+        let showsInstruction = page == 0 || (page == 1 && phase != .result)
+            || ((page == 2 || page == 3) && phase == .ready)
+        return VStack(alignment: .leading, spacing: 5) {
             Text(titles[page])
-                .font(.system(size: compact ? 32 : 39, weight: .black, design: .rounded))
-                .multilineTextAlignment(.center)
-                .lineLimit(3).minimumScaleFactor(0.8)
-                .shadow(color: .white.opacity(0.9), radius: 0, y: 2)
+                .font(.yardDisplay(compact ? .title : .largeTitle))
+                .foregroundStyle(Palette.navy)
                 .accessibilityAddTraits(.isHeader)
-        }
-    }
-
-    private func lessonTitle(compact: Bool) -> some View {
-        Text(titles[page])
-            .font(.system(size: compact ? 26 : 31, weight: .black, design: .rounded))
-            .lineLimit(2).minimumScaleFactor(0.85)
-            .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder private func lessonInstruction(compact: Bool) -> some View {
-        if phase != .result {
-            Text(descriptions[page])
-                .font(copyFont(compact ? 14 : 16, weight: .semibold))
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func recallHeading(compact: Bool) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 6) {
-                lessonTitle(compact: compact)
-                lessonInstruction(compact: compact)
+            if showsInstruction {
+                Text(descriptions[page])
+                    .font(.yardBody(compact ? .callout : .body))
+                    .lineSpacing(2)
             }
-            Image("wr_onboarding_recall").resizable().scaledToFit()
-                .frame(width: compact ? 68 : 82, height: compact ? 80 : 96)
-                .shadow(color: Palette.blue.opacity(0.35), radius: 8, y: 5)
-                .accessibilityHidden(true)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, compact ? 14 : 18)
+        .padding(.vertical, compact ? 9 : 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(Palette.navy)
-        .padding(.horizontal, compact ? 12 : 14)
-        .padding(.vertical, compact ? 10 : 12)
-        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.gold, lineWidth: 1.5))
+        .arcadePanel()
     }
 
-    private func introductionBadge(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 13, weight: .heavy, design: .rounded))
-            .frame(maxWidth: .infinity).padding(.vertical, 10)
-            .background(Palette.cream.opacity(0.92), in: RoundedRectangle(cornerRadius: 13))
-            .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.85), lineWidth: 1.5))
-    }
-
-    private func copyFont(_ base: CGFloat, weight: Font.Weight = .medium) -> Font {
-        // Bounded scaling keeps the fixed five-page lesson usable without scrolling.
-        .system(size: min(19, base * copyScale), weight: weight, design: .rounded)
+    private func lessonSheet<Content: View>(_ compact: Bool, @ViewBuilder content: () -> Content) -> some View {
+        content()
+            .padding(compact ? 12 : 16)
+            .frame(maxWidth: .infinity)
+            .arcadePanel()
     }
 
     private var lessonTransition: AnyTransition {
@@ -221,78 +201,47 @@ struct OnboardingView: View {
     }
 
     private var pageActions: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 7) {
-                ForEach(0..<5, id: \.self) { index in
-                    Capsule().fill(index == page ? Palette.gold : Palette.navy.opacity(0.22))
-                        .frame(width: index == page ? 28 : 8, height: 7)
-                        .overlay(Capsule().strokeBorder(index == page ? .white.opacity(0.8) : .clear, lineWidth: 1))
-                }
-            }.accessibilityHidden(true)
-            Button {
-                if page == 4 { finish() }
-                else { changePage(page + 1) }
-            } label: {
-                Group {
-                    if page == 4 {
-                        Label("Start Building", systemImage: "arrow.right")
-                    } else {
-                        Text("Next")
-                    }
-                }
-                    .font(.headline)
-                    .padding(.horizontal, 22)
-                    .frame(maxWidth: .infinity, minHeight: 52)
-                    .contentShape([.interaction, .accessibility], Rectangle())
-            }
-            .buttonStyle(OnboardingAdvanceButtonStyle(rivetStep: page == 0 && !replay ? .welcome : nil))
-            .accessibilityLabel(page == 4 ? "Start Building" : "Next")
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .disabled(finished)
+        ConstructionButton(page == titles.count - 1 ? "Start Building" : "Next",
+                           systemImage: page == titles.count - 1 ? "building.2.fill" : nil,
+                           sound: false, rivetStep: page == 0 && !replay ? .welcome : nil,
+                           usesGoldArtwork: true) {
+            if page == titles.count - 1 { finish() } else { changePage(page + 1) }
         }
-        .padding(.top, (1...3).contains(page) ? 0 : 8)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .disabled(finished)
+        .padding(.top, 6)
     }
 
     private func recallLesson(compact: Bool) -> some View {
-        VStack(spacing: compact ? 7 : 10) {
-            if phase == .ready {
-                HStack {
-                    Label("\(targets.count) windows", systemImage: "square.grid.3x3.fill")
-                    Spacer()
-                    Label("4 seconds", systemImage: "timer")
+        lessonSheet(compact) {
+            VStack(spacing: compact ? 7 : 10) {
+                if phase == .ready {
+                    HStack {
+                        Label("\(targets.count) windows", systemImage: "square.grid.3x3")
+                        Spacer(minLength: 12)
+                        Label("4 seconds", systemImage: "timer")
+                    }
+                    .font(.yardBody(.subheadline))
                 }
-                .font(copyFont(compact ? 14 : 16, weight: .bold))
+                tutorialGrid(compact: compact)
+                if phase != .ready { demoStatus(compact: compact) }
+                tutorialActions
             }
-            tutorialGrid(compact: compact)
-            if phase != .ready { demoStatus(compact: compact) }
-            tutorialActions
         }
-        .padding(compact ? 12 : 16)
-        .background {
-            RoundedRectangle(cornerRadius: 24)
-                .fill(LinearGradient(colors: [.white, Palette.cream], startPoint: .top, endPoint: .bottom))
-                .shadow(color: Palette.navy.opacity(0.15), radius: 0, y: 5)
-                .shadow(color: Palette.blue.opacity(0.2), radius: 18, y: 10)
-        }
-        .overlay(RoundedRectangle(cornerRadius: 24).strokeBorder(.white.opacity(0.95), lineWidth: 2))
     }
 
     private func sequenceLesson(compact: Bool) -> some View {
-        VStack(spacing: compact ? 8 : 12) {
-            lessonTitle(compact: compact)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 18).padding(.vertical, 8)
-                .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
-
-            if phase == .ready {
-                SequenceRoutePreview(compact: compact)
-            } else {
-                tutorialGrid(compact: compact)
-            }
-            VStack(spacing: compact ? 6 : 9) {
+        lessonSheet(compact) {
+            VStack(spacing: compact ? 7 : 10) {
+                if phase == .ready {
+                    SequenceRoutePreview(compact: compact)
+                        .frame(minHeight: compact ? 202 : 235)
+                } else {
+                    tutorialGrid(compact: compact)
+                }
                 switch phase {
                 case .ready:
-                    lessonInstruction(compact: compact).multilineTextAlignment(.center)
+                    EmptyView()
                 case .preparing, .study:
                     demoStatus(compact: compact).frame(minHeight: 44)
                 case .answer:
@@ -303,85 +252,25 @@ struct OnboardingView: View {
                 }
                 tutorialActions
             }
-            .padding(compact ? 10 : 14)
-            .frame(maxWidth: .infinity)
-            .background(Palette.cream, in: RoundedRectangle(cornerRadius: 18))
         }
-        .foregroundStyle(Palette.navy)
     }
 
     private func focusLesson(compact: Bool) -> some View {
-        let inset: CGFloat = compact ? 16 : 22
-        let sheet = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        return VStack(alignment: .leading, spacing: compact ? 14 : 20) {
-            focusHeading(compact: compact)
-            if phase == .ready {
-                FocusWorkedExample(compact: compact)
-                Divider()
-                HStack(spacing: 12) {
+        lessonSheet(compact) {
+            VStack(spacing: compact ? 8 : 12) {
+                if phase == .ready {
+                    FocusWorkedExample(compact: compact)
                     Label("4 seconds to study", systemImage: "timer")
-                        .font(copyFont(14, weight: .semibold))
-                    Spacer(minLength: 0)
-                    focusPracticeButton("Try It")
-                }
-            } else {
-                tutorialGrid(compact: compact)
-                    .frame(maxHeight: compact ? 252 : 302)
-                VStack(spacing: compact ? 6 : 10) {
+                        .font(.yardBody(.subheadline))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    tutorialGrid(compact: compact)
+                        .frame(maxHeight: compact ? 252 : 302)
                     demoStatus(compact: compact)
-                    if phase == .result {
-                        tutorialReview
-                        focusPracticeButton("Try Again")
-                    } else {
-                        tutorialActions
-                    }
                 }
-                .frame(maxWidth: .infinity)
+                tutorialActions
             }
         }
-        .padding(inset)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .foregroundStyle(Palette.navy)
-        .background {
-            sheet.fill(Palette.cream)
-                .shadow(color: Palette.navy.opacity(0.16), radius: 8, y: 4)
-        }
-        .overlay { sheet.strokeBorder(.white.opacity(0.85), lineWidth: 1.5) }
-    }
-
-    private func focusHeading(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 6 : 8) {
-            HStack(spacing: 12) {
-                Text(titles[page])
-                    .font(.system(size: min(32, (compact ? 25 : 29) * copyScale),
-                                  weight: .heavy, design: .rounded))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                if phase == .ready && !typeSize.isAccessibilitySize {
-                    Image(decorative: "wr_onboarding_focus")
-                        .resizable().scaledToFill()
-                        .frame(width: compact ? 56 : 68, height: compact ? 52 : 64)
-                        .clipped()
-                        .accessibilityHidden(true)
-                }
-            }
-            if phase == .ready { lessonInstruction(compact: compact) }
-        }
-    }
-
-    private func focusPracticeButton(_ title: String) -> some View {
-        Button(action: beginDemo) {
-            Label(title, systemImage: "play.fill")
-                .font(.headline)
-                .padding(.horizontal, 4)
-        }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 12))
-        .controlSize(.large)
-        .tint(Palette.navy)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .accessibilityLabel(Text(title))
     }
 
     private func demoStatus(compact: Bool) -> some View {
@@ -391,7 +280,8 @@ struct OnboardingView: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.updatesFrequently)
         }
-        .font(copyFont(compact ? 14 : 16, weight: .bold))
+        .font(.yardBody(compact ? .subheadline : .headline).weight(.semibold))
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private var tutorialStatusSymbol: String {
@@ -413,7 +303,7 @@ struct OnboardingView: View {
             tutorialAnswerActions
         } else {
             Text("Look closely. Your turn is next.")
-                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .font(.yardBody(.caption).weight(.semibold))
                 .frame(height: 52)
         }
     }
@@ -445,7 +335,7 @@ struct OnboardingView: View {
                 AudioFeedback.shared.impact(success: success)
             }.disabled(page == 2 && answer.count != expected.count)
         }
-        .font(.system(size: 14, weight: .semibold, design: .rounded))
+        .font(.yardBody(.subheadline).weight(.semibold))
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
@@ -519,12 +409,10 @@ struct OnboardingView: View {
 
     @ViewBuilder private var tutorialReview: some View {
         if page == 2 {
-            Picker("Review a step", selection: $step) {
-                ForEach(expected.indices, id: \.self) { index in
-                    Text("Step \(index + 1)").tag(index)
-                }
+            YardInlinePicker("Review a step", choices: Array(expected.indices), selection: $step) { index in
+                "Step \(index + 1)"
             }
-            .pickerStyle(.segmented)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             sequenceReviewRow(step)
         } else {
             windowReview
@@ -538,7 +426,8 @@ struct OnboardingView: View {
         let description = "Step \(index + 1): expected \(expectedCoordinate); yours \(actualCoordinate)"
         let symbol = entered == expected[index] ? "checkmark.circle.fill" : "xmark.circle"
         return Label(description, systemImage: symbol)
-            .font(.system(size: min(15, 12 * copyScale), design: .rounded))
+            .font(.yardBody(.footnote))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -549,31 +438,32 @@ struct OnboardingView: View {
         let correctCount = Set(answer).intersection(expected).count
         return VStack(spacing: 4) {
             Text("Correct \(correctCount) · Missed \(missed.count) · Extra \(extra.count)")
-                .font(.system(size: min(16, 13 * copyScale), weight: .bold, design: .rounded))
+                .font(.yardBody(.subheadline).weight(.semibold))
             if missed.count + extra.count <= 3 {
                 ForEach(missed, id: \.self) { cell in
                     Text("− Missed: \(tutorialPattern.grid.coordinate(cell))")
-                        .font(.system(size: min(14, 11 * copyScale)))
+                        .font(.yardBody(.caption))
                 }
                 ForEach(extra, id: \.self) { cell in
-                    Text(extraWindowDescription(cell)).font(.system(size: min(14, 11 * copyScale)))
+                    Text(extraWindowDescription(cell)).font(.yardBody(.caption))
                 }
             } else {
                 // The board marks every missed/extra window. Group coordinates so even
                 // selecting all 12 windows keeps the complete review on one screen.
                 if !missed.isEmpty {
                     Text("− Missed: " + missed.map { tutorialPattern.grid.shortCoordinate($0) }.joined(separator: ", "))
-                        .font(.system(size: min(14, 11 * copyScale))).fixedSize(horizontal: false, vertical: true)
+                        .font(.yardBody(.caption)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(missed.map { "Missed: " + tutorialPattern.grid.coordinate($0) }.joined(separator: ". "))
                 }
                 if !extra.isEmpty {
                     Text("× Extra: " + extra.map { tutorialPattern.grid.shortCoordinate($0) }.joined(separator: ", "))
-                        .font(.system(size: min(14, 11 * copyScale))).fixedSize(horizontal: false, vertical: true)
+                        .font(.yardBody(.caption)).fixedSize(horizontal: false, vertical: true)
                         .accessibilityLabel(extra.map { extraWindowDescription($0) }.joined(separator: ". "))
                 }
             }
         }
         .multilineTextAlignment(.center)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func extraWindowDescription(_ cell: Int) -> String {
@@ -593,49 +483,49 @@ struct OnboardingView: View {
                     .scaleEffect(scale)
                     .frame(width: space.size.width, height: space.size.height)
             }
+            .frame(height: typeSize.isAccessibilitySize ? 110 : nil)
+            .frame(minHeight: 60)
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .layoutPriority(-1)
 
-            VStack(spacing: 9) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Stability").accessibilityHidden(true)
-                        StabilityMeter(value: finalStability).frame(height: 24)
+            lessonSheet(compact) {
+                VStack(alignment: .leading, spacing: compact ? 10 : 14) {
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Stability").accessibilityHidden(true)
+                            StabilityMeter(value: finalStability).frame(height: 24)
+                        }
+                        Spacer(minLength: 12)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text("Stars").accessibilityHidden(true)
+                            StarsView(count: finalStability)
+                        }
                     }
-                    Spacer(minLength: 12)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Text("Stars").accessibilityHidden(true)
-                        StarsView(count: finalStability)
+                    .font(.yardBody(.headline))
+                    Text("Three chances per level. A mistake uses one segment. Your next exact answer can still build a floor.")
+                        .font(.yardBody(.body))
+                        .lineSpacing(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ConstructionButton("Show me", systemImage: "play.fill", secondary: true, sound: false) {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.65)) {
+                            finalStability = finalStability == 3 ? 2 : 3
+                        }
+                        AudioFeedback.shared.play(.uiTap)
                     }
-                }
-                .font(.system(size: 18, weight: .heavy, design: .rounded))
-                Text("Three chances per level. A mistake uses one segment. Your next exact answer can still build a floor.")
-                    .font(copyFont(compact ? 13 : 15))
+                    VStack(alignment: .leading, spacing: compact ? 6 : 8) {
+                        Label("Campaign · 30 handcrafted levels", systemImage: "building.2.fill")
+                        Label("Practice · Your own pace", systemImage: "slider.horizontal.3")
+                        Label("Endless · Complete Level 6 to unlock", systemImage: "lock.fill")
+                    }
+                    .font(.yardBody(.callout))
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Show me") {
-                    withAnimation(reduceMotion ? .linear(duration: 0.1) : .spring(response: 0.4, dampingFraction: 0.65)) {
-                        finalStability = finalStability == 3 ? 2 : 3
-                    }
-                    AudioFeedback.shared.play(.uiTap)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .font(.system(size: 15, weight: .bold, design: .rounded))
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(Palette.gold.opacity(0.45), in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 5) {
-                    Label("Campaign · 30 handcrafted levels", systemImage: "building.2.fill")
-                    Label("Practice · Your own pace", systemImage: "slider.horizontal.3")
-                    Label("Endless · Complete Level 6 to unlock", systemImage: "lock.fill")
-                }
-                .font(copyFont(compact ? 12 : 14, weight: .semibold))
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(compact ? 14 : 18)
             .fixedSize(horizontal: false, vertical: true)
-            .background(Palette.cream, in: RoundedRectangle(cornerRadius: 23))
-            .overlay(RoundedRectangle(cornerRadius: 23).strokeBorder(.white.opacity(0.95), lineWidth: 2))
-            .shadow(color: Palette.blue.opacity(0.2), radius: 16, y: 7)
         }
     }
 
@@ -704,68 +594,5 @@ struct OnboardingView: View {
             if app.archive.onboardingCompleted { onComplete() }
             else { finished = false }
         }
-    }
-}
-
-private struct OnboardingAdvanceButtonStyle: ButtonStyle {
-    let rivetStep: RivetStep?
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeBody(configuration: Configuration) -> some View {
-        let artwork = Image(decorative: "wr_onboarding_button")
-            .resizable(capInsets: EdgeInsets(top: 0, leading: 25, bottom: 0, trailing: 25), resizingMode: .stretch)
-        return configuration.label
-            .foregroundStyle(Palette.navy)
-            .background {
-                artwork.allowsHitTesting(false).accessibilityHidden(true)
-            }
-            .rivetTarget(rivetStep) { artwork }
-            .brightness(configuration.isPressed ? -0.07 : 0)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .opacity(isEnabled ? 1 : 0.55)
-            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-    }
-
-}
-
-/// Original cutout artwork carries the scene; light and small suspended stars add
-/// depth without hiding lesson copy or moving any interactive targets.
-private struct OnboardingHeroArtwork: View {
-    let asset: String
-    let animate: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { timeline in
-                let time = animate ? timeline.date.timeIntervalSinceReferenceDate : 0
-                let float = animate ? sin(time * .pi / 2.8) : 0
-                ZStack {
-                    Circle()
-                        .fill(RadialGradient(colors: [Palette.cream, Palette.gold.opacity(0.56), Palette.gold.opacity(0)],
-                                             center: .center, startRadius: 0, endRadius: max(1, side * 0.55)))
-                        .frame(width: side * 1.12, height: side * 1.12)
-                    Circle().strokeBorder(.white.opacity(0.35), lineWidth: 1.5)
-                        .frame(width: side * 0.83, height: side * 0.83)
-                    Image(asset).resizable().scaledToFit()
-                        .frame(width: min(proxy.size.width, side * 1.14), height: side * 0.94)
-                        .rotationEffect(.degrees(float * 1.2))
-                        .offset(y: float * 5)
-                        .shadow(color: Palette.blue.opacity(0.28), radius: 15, y: 14)
-                    Image("wr_ui_star").resizable().scaledToFit()
-                        .frame(width: side * 0.12, height: side * 0.12)
-                        .rotationEffect(.degrees(-14 + float * 8))
-                        .offset(x: -side * 0.38, y: -side * 0.23 + float * 4)
-                    Image("wr_ui_star").resizable().scaledToFit()
-                        .frame(width: side * 0.09, height: side * 0.09)
-                        .rotationEffect(.degrees(18 - float * 8))
-                        .offset(x: side * 0.37, y: side * 0.15 - float * 5)
-                }
-                .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
 }
