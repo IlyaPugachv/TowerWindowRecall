@@ -19,7 +19,7 @@ final class FlowTests: XCTestCase {
 
     func testOnboarding() throws {
         executionTimeAllowance = 300
-        try XCTContext.runActivity(named: "Five onboarding pages and all three demonstrations") { _ in
+        try XCTContext.runActivity(named: "Five informational onboarding pages") { _ in
             if app.buttons["Next"].waitForExistence(timeout: 12) {
                 try completeOnboarding(replay: false)
             } else {
@@ -307,39 +307,18 @@ final class FlowTests: XCTestCase {
     }
 
     private func completeOnboarding(replay: Bool) throws {
-        try requireText("Build a tower worth remembering")
-        try tap("Next")
-        try tap("Try It")
-        try waitForAnswer()
-        try selectCell(3, columns: 3)
-        try selectCell(11, columns: 3)
-        try tap("Check")
-        try requireText("Exact Match")
-        try tap("Next")
-        try tap("Try It")
-        try waitForAnswer()
-        XCTAssertFalse(app.buttons["Check"].isEnabled)
-        try selectCell(0, columns: 3)
-        try tap("Undo")
-        for cell in [0, 4, 8] { try selectCell(cell, columns: 3) }
-        try tap("Check")
-        try requireText("Exact Match")
-        try tap("Next")
-        try tap("Try It")
-        try waitForAnswer()
-        for cell in [1, 4] { try selectCell(cell, columns: 3) }
-        try tap("Check")
-        try requireText("− Missed: Row 4, Column 1")
-        try requireText("× Extra: Row 2, Column 2 · Distractor")
-        try tap("Try Again")
-        try waitForAnswer()
-        for cell in [1, 9] { try selectCell(cell, columns: 3) }
-        try tap("Check")
-        try requireText("Exact Match")
-        try tap("Next")
-        try tap("Show me")
-        try tap("Start Building")
-        if replay { try requireText("Make yourself at home") }
+        for title in [
+            "Tower Window Recall",
+            "Remember the windows",
+            "Follow the light",
+            "Choose the right signals"
+        ] {
+            try requireText(title)
+            try tap("Next")
+        }
+        try requireText("Keep your tower standing")
+        try tap(replay ? "Done" : "Start Building")
+        if replay { try requireText("Settings") }
     }
 
     private func openLevel(_ level: LevelFixture) throws {

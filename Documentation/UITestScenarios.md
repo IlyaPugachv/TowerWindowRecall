@@ -5,7 +5,7 @@ These are source-derived scenarios, not a claim that every scenario passed. Exec
 ## Execution order
 
 1. `SmokeTests/testLaunchAndExposeInterface`: observe the actual starting accessibility tree.
-2. `FlowTests/testOnboarding`: five pages and demonstrations; initial Home uses Settings → Replay Introduction.
+2. `FlowTests/testOnboarding`: five informational pages. From Home, use Settings → Replay Introduction.
 3. `FlowTests/testCompletePlayerJourney`: campaign, Practice, Endless, history, settings, and answer recovery. It does not repeat completed onboarding on retries.
 4. `LifecycleTests/testStudyInterruption` and `LifecycleTests/testSequenceDraftSurvivesBackgroundAndColdLaunch`.
 5. Additional accessibility/device-specific cases only after the main journey; they may change saved Practice parameters.
@@ -18,8 +18,8 @@ Run the named methods individually or in the stated order, without parallel test
 
 | Area | Route and exact labels | Assertions |
 | --- | --- | --- |
-| First onboarding | `Next`; `Try It`; `Check`; `Try Again`; `Undo`; `Clear`; `Show me`; `Start Building` | All five pages; Recall `[3,11]`; Sequence `[0,4,8]`; Focus `[1,9]` / distractors `[4,8]`; no campaign reward |
-| Replay onboarding | Home `Settings` → `Replay Introduction` | Final action returns to Settings; `Close` also returns there |
+| First onboarding | Four taps on `Next`, followed by `Start Building` | Headings in order: `Tower Window Recall` → `Remember the windows` → `Follow the light` → `Choose the right signals` → `Keep your tower standing` |
+| Replay onboarding | Home `Settings` → `Replay Introduction` | `Done` on the last page returns to Settings. `Close` also returns there |
 | Campaign entry | Home `Campaign` → `Level 1, First Lights, Window Recall` | Detail action is `Play`, `Resume`, `Replay`, or `Rebuild` according to saved cycle |
 | Memory input | `Start` → `Check` | Study input unavailable; neutral answer accessibility; each grid button at least 44×44 and within app bounds |
 | Recall/Focus cells | `Row 1, Column 1, not selected` / `Row 1, Column 1, selected` | Repeated tap toggles; empty Check permitted; no correctness information before Check |
