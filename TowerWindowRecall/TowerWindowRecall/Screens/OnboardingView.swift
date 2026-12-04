@@ -11,6 +11,7 @@ struct OnboardingView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var copyScale: CGFloat = 1
     @State private var page = 0
+    @State private var pageDirection: CGFloat = 1
     @State private var phase: TutorialPhase = .ready
     @State private var answer: [Int] = []
     @State private var signal: Int?
@@ -35,13 +36,17 @@ struct OnboardingView: View {
                 pageNavigation
                 lessonContent(compact: compact)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .highPriorityGesture(pageSwipe)
                 pageActions
             }
             .padding(.horizontal, compact ? 18 : 24)
             .padding(.top, 4)
             .padding(.bottom, 8)
         }
-        .background { SceneBackground(district: 1, animated: phase != .study && phase != .answer) }
+        .background {
+            SceneBackground(district: 1, paused: phase == .study || phase == .answer, motionSpeed: 1.35)
+        }
         .foregroundStyle(Palette.navy)
         .onDisappear { cancelDemo() }
         .onChange(of: scenePhase) { _, value in
@@ -56,8 +61,12 @@ struct OnboardingView: View {
 
     private var pageNavigation: some View {
         HStack(spacing: 12) {
-            Button("Back", systemImage: "chevron.left") { changePage(page - 1) }
-                .frame(minWidth: 70, minHeight: 44, alignment: .leading)
+            Button { changePage(page - 1) } label: {
+                Label("Back", systemImage: "chevron.left")
+                    .frame(minWidth: 70, minHeight: 44)
+                    .background(Palette.cream, in: Capsule())
+                    .contentShape(Capsule())
+            }
                 .opacity(page == 0 ? 0 : 1)
                 .disabled(page == 0)
                 .accessibilityHidden(page == 0)
@@ -65,14 +74,20 @@ struct OnboardingView: View {
             Text("\(page + 1) / 5")
                 .font(.system(size: 14, weight: .heavy, design: .rounded).monospacedDigit())
                 .padding(.horizontal, 15).padding(.vertical, 7)
-                .background(Palette.cream.opacity(0.94), in: Capsule())
+                .background(Palette.cream, in: Capsule())
                 .overlay(Capsule().strokeBorder(.white.opacity(0.8), lineWidth: 1.5))
                 .accessibilityLabel("Introduction, page \(page + 1) of 5")
             Spacer(minLength: 0)
-            Button(replay ? "Close" : "Skip") { finish() }
-                .frame(minWidth: 70, minHeight: 44, alignment: .trailing)
+            Button { finish() } label: {
+                Text(replay ? "Close" : "Skip")
+                    .frame(minWidth: 70, minHeight: 44)
+                    .background(Palette.cream, in: Capsule())
+                    .contentShape(Capsule())
+            }
         }
         .font(.system(size: 16, weight: .bold, design: .rounded))
+        .buttonStyle(.plain)
+        .foregroundStyle(Palette.navy)
         .tint(Palette.navy)
     }
 
@@ -89,9 +104,14 @@ struct OnboardingView: View {
                 }
                 Text(descriptions[0])
                     .font(copyFont(compact ? 16 : 18, weight: .semibold))
+                    .foregroundStyle(Palette.navy)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(maxWidth: .infinity)
+                    .background(Palette.cream, in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(Palette.gold, lineWidth: 1.5))
             } else if page == 4 {
                 introductionHeading(compact: compact)
                 closingLesson(compact: compact)
@@ -133,7 +153,6 @@ struct OnboardingView: View {
                 Text(titles[page])
                     .font(.system(size: compact ? 26 : 31, weight: .black, design: .rounded))
                     .lineLimit(2).minimumScaleFactor(0.85)
-                    .shadow(color: .white.opacity(0.85), radius: 0, y: 1)
                     .accessibilityAddTraits(.isHeader)
                 if phase != .result {
                     Text(descriptions[page])
@@ -147,6 +166,11 @@ struct OnboardingView: View {
                 .accessibilityHidden(true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .foregroundStyle(Palette.navy)
+        .padding(.horizontal, compact ? 12 : 14)
+        .padding(.vertical, compact ? 10 : 12)
+        .background(Palette.cream, in: RoundedRectangle(cornerRadius: 20))
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(Palette.gold, lineWidth: 1.5))
     }
 
     private func introductionBadge(_ title: String, symbol: String) -> some View {
@@ -163,7 +187,25 @@ struct OnboardingView: View {
     }
 
     private var lessonTransition: AnyTransition {
-        reduceMotion ? .opacity : .offset(x: 24).combined(with: .opacity)
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .offset(x: pageDirection * 32).combined(with: .opacity),
+            removal: .offset(x: -pageDirection * 32).combined(with: .opacity)
+        )
+    }
+
+    private var pageSwipe: some Gesture {
+        DragGesture(minimumDistance: 20)
+            .onEnded { value in
+                let horizontal = value.translation.width
+                let vertical = value.translation.height
+                let projected = value.predictedEndTranslation.width
+                guard abs(horizontal) > abs(vertical) * 1.3 else { return }
+                let deliberateSwipe = abs(horizontal) >= 48
+                let quickFlick = abs(horizontal) >= 20 && abs(projected) >= 120 && horizontal * projected > 0
+                guard deliberateSwipe || quickFlick else { return }
+                changePage(page + (horizontal < 0 ? 1 : -1))
+            }
     }
 
     private var pageActions: some View {
@@ -175,13 +217,20 @@ struct OnboardingView: View {
                         .overlay(Capsule().strokeBorder(index == page ? .white.opacity(0.8) : .clear, lineWidth: 1))
                 }
             }.accessibilityHidden(true)
-            ConstructionButton(page == 4 ? "Start Building" : "Next", systemImage: "arrow.right", sound: false) {
+            Button {
                 if page == 4 { finish() }
                 else { changePage(page + 1) }
+            } label: {
+                Label(page == 4 ? "Start Building" : "Next", systemImage: "arrow.right")
+                    .font(.headline)
+                    .padding(.horizontal, 22)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .contentShape([.interaction, .accessibility], Rectangle())
             }
+            .buttonStyle(OnboardingAdvanceButtonStyle())
+            .accessibilityLabel(page == 4 ? "Start Building" : "Next")
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .disabled(finished)
-            .shadow(color: Palette.clay.opacity(0.25), radius: 12, y: 6)
         }
         .padding(.top, 8)
     }
@@ -455,6 +504,8 @@ struct OnboardingView: View {
     }
 
     private func changePage(_ next: Int) {
+        guard !finished, scenePhase == .active, titles.indices.contains(next), next != page else { return }
+        pageDirection = next > page ? 1 : -1
         cancelDemo()
         answer = []; signal = nil; step = 0; phase = .ready
         AudioFeedback.shared.play(.uiTap)
@@ -515,6 +566,37 @@ struct OnboardingView: View {
             if app.archive.onboardingCompleted { onComplete() }
             else { finished = false }
         }
+    }
+}
+
+private struct OnboardingAdvanceButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Palette.navy)
+            .background {
+                HStack(spacing: 0) {
+                    endPlate
+                    Spacer(minLength: 0)
+                    endPlate
+                }
+                .background(Palette.gold)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+            }
+            .brightness(configuration.isPressed ? -0.07 : 0)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(isEnabled ? 1 : 0.55)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
+    }
+
+    private var endPlate: some View {
+        Rectangle().fill(Palette.blue).frame(width: 14)
+            .overlay {
+                Circle().fill(Palette.gold).frame(width: 6, height: 6)
+            }
     }
 }
 

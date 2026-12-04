@@ -14,26 +14,52 @@ enum Palette {
 struct SceneBackground: View {
     var district = 1
     var animated = true
+    var paused = false
+    var motionSpeed = 1.0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var motionElapsed = Duration.zero
+    @State private var motionStartedAt: ContinuousClock.Instant?
+
+    private var isRunning: Bool {
+        animated && !paused && !reduceMotion && scenePhase == .active
+    }
+
     var body: some View {
         GeometryReader { proxy in
-            TimelineView(.animation(minimumInterval: 1.0 / 30,
-                                    paused: !animated || reduceMotion || scenePhase != .active)) { timeline in
-                let time = animated && !reduceMotion ? timeline.date.timeIntervalSinceReferenceDate : 0
+            TimelineView(.animation(paused: !isRunning)) { _ in
+                let runningTime = motionStartedAt?.duration(to: ContinuousClock().now) ?? .zero
+                let elapsed = (motionElapsed + runningTime).components
+                let time = (Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18) * motionSpeed
                 ZStack {
                     Image(String(format: "wr_background_%02d", min(5, max(1, district))))
                         .resizable().scaledToFill()
                         .frame(width: proxy.size.width, height: proxy.size.height)
-                        .scaleEffect(animated && !reduceMotion ? 1.035 : 1)
-                        .offset(x: sin(time / 7) * (animated && !reduceMotion ? 5 : 0),
-                                y: cos(time / 9) * (animated && !reduceMotion ? 4 : 0))
+                        .scaleEffect(animated ? 1.035 : 1)
+                        .offset(x: animated ? sin(time / 7) * 5 : 0,
+                                y: animated ? cos(time / 9) * 4 : 0)
                     if animated { ConstructionSkyLights(time: time) }
                 }.frame(width: proxy.size.width, height: proxy.size.height).clipped()
             }
         }
         .background(Palette.sky).ignoresSafeArea()
         .allowsHitTesting(false).accessibilityHidden(true)
+        // Page transitions must not repeatedly interpolate the frame-by-frame offsets.
+        .transaction { $0.animation = nil }
+        .onAppear { setMotionRunning(isRunning) }
+        .onChange(of: isRunning) { _, running in setMotionRunning(running) }
+        .onDisappear { setMotionRunning(false) }
+    }
+
+    private func setMotionRunning(_ running: Bool) {
+        let now = ContinuousClock().now
+        if running {
+            if motionStartedAt == nil { motionStartedAt = now }
+        } else if let startedAt = motionStartedAt {
+            // Freeze the current phase instead of snapping back or counting time off-screen.
+            motionElapsed += startedAt.duration(to: now)
+            motionStartedAt = nil
+        }
     }
 }
 
