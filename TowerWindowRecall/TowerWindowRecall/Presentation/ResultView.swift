@@ -10,8 +10,12 @@ struct GameResultView: View {
     @State private var arrived = false
     @State private var visibleStars = 0
     @State private var navigating = false
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var saved: Bool { session.phase == .result }
+    private var canShowRivet: Bool {
+        scenePhase == .active && saved && !review && !leaveUnsaved && !navigating && !app.isNavigating
+    }
     var body: some View {
         ScrollView {
             VStack(spacing: 18) {
@@ -19,7 +23,11 @@ struct GameResultView: View {
                 ConstructionPanel {
                     VStack(spacing: 12) {
                         Text(saved ? result.title : "Result could not be saved.").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                        Text("\(result.roundedAccuracy)%").font(.system(size: 54, weight: .bold, design: .rounded)).monospacedDigit()
+                        let accuracy = Text("\(result.roundedAccuracy)%")
+                            .font(.system(size: 54, weight: .bold, design: .rounded)).monospacedDigit()
+                        accuracy.rivetTarget(.result) {
+                            accuracy.shadow(color: .white, radius: 3)
+                        }
                         if result.rule == .sequence { Text("\(result.correctSteps) of \(result.pattern.sequence.count) steps matched") }
                         else { Text("Correct \(result.correctCells.count) · Missed \(result.missedCells.count) · Extra \(result.extraCells.count)").font(.subheadline) }
                         if result.pattern.guided { Text("Guided Study").font(.caption.bold()) }
@@ -40,7 +48,9 @@ struct GameResultView: View {
                 }
                 actions.disabled(navigating || app.isNavigating)
             }.padding(18)
-        }.background(SceneBackground(district: result.pattern.difficultyBand))
+        }.rivetClipsTargets()
+            .background(SceneBackground(district: result.pattern.difficultyBand))
+            .rivetTour(step: canShowRivet ? .result : nil, app: app, message: accuracyTip)
             .sheet(isPresented: $review) {
                 NavigationStack {
                     WindowReviewView(result: result).toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { review = false } } }
@@ -121,6 +131,7 @@ struct GameResultView: View {
                     if result.success {
                         ConstructionButton(result.levelID == "L30" ? "View Skyline" : "Next Level", systemImage: "arrow.up") {
                             guard !navigating else { return }
+                            app.finishRivetStep(.result)
                             navigating = true
                             Task {
                                 defer { navigating = false }
@@ -132,22 +143,41 @@ struct GameResultView: View {
                                 }
                             }
                         }
-                        ConstructionButton("Replay", secondary: true) { Task { await session.continueRound() } }
+                        ConstructionButton("Replay", secondary: true) { continueRound() }
                     } else {
-                        ConstructionButton(result.collapsed ? "Rebuild" : "Try Again") { Task { await session.continueRound() } }
+                        ConstructionButton(result.collapsed ? "Rebuild" : "Try Again") { continueRound() }
                     }
                 case .endless:
-                    ConstructionButton(result.collapsed ? "New Run" : "Continue") { Task { await session.continueRound() } }
+                    ConstructionButton(result.collapsed ? "New Run" : "Continue") { continueRound() }
                 case .practice:
-                    ConstructionButton("New Pattern") { Task { await session.continueRound() } }
-                    ConstructionButton("Change Setup", secondary: true) { Task { await app.leaveSession(resetPracticeStreak: false); onNavigate(.practice) } }
+                    ConstructionButton("New Pattern") { continueRound() }
+                    ConstructionButton("Change Setup", secondary: true) {
+                        app.finishRivetStep(.result)
+                        Task { await app.leaveSession(resetPracticeStreak: false); onNavigate(.practice) }
+                    }
                 }
-                ConstructionButton("Review", systemImage: "square.grid.3x3", secondary: true) { review = true }
+                ConstructionButton("Review", systemImage: "square.grid.3x3", secondary: true) {
+                    app.finishRivetStep(.result)
+                    review = true
+                }
                 ConstructionButton(result.mode == .campaign ? "Map" : "Home", secondary: true) { exit() }
             }
         }
     }
+
+    private var accuracyTip: String {
+        result.rule == .sequence
+            ? "Accuracy counts the steps you matched in order. Open Review to compare each step."
+            : "Accuracy measures how closely your marks matched the pattern. Open Review to compare the windows."
+    }
+
+    private func continueRound() {
+        app.finishRivetStep(.result)
+        Task { await session.continueRound() }
+    }
+
     private func exit() {
+        if saved { app.finishRivetStep(.result) }
         Task { await app.leaveSession(); onNavigate(result.mode == .campaign ? .map : .home) }
     }
 }

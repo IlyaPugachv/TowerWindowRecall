@@ -18,6 +18,7 @@ final class GameAppModel {
     @ObservationIgnored let store: ProgressStore
     @ObservationIgnored private var writeTail: Task<Void, Never>?
     @ObservationIgnored private var generation = UUID()
+    private var pendingRivetDismissals: Set<String> = []
     private(set) var practiceStreak = 0
     @ObservationIgnored private var practiceSessionConfiguration: PracticeConfiguration?
 
@@ -91,6 +92,41 @@ final class GameAppModel {
         }
     }
     func flushWrites() async { await writeTail?.value }
+
+    func shouldPresentRivetStep(_ step: RivetStep) -> Bool {
+        !loading && loadError == nil && !isNavigating
+            && archive.remainingRivetSteps?.contains(step.rawValue) == true
+            && !pendingRivetDismissals.contains(step.rawValue)
+    }
+
+    func finishRivetStep(_ step: RivetStep) {
+        guard shouldPresentRivetStep(step) else { return }
+        pendingRivetDismissals.insert(step.rawValue)
+        enqueueRivetDismissals()
+    }
+
+    func skipRivetTour() {
+        guard !isNavigating, let remaining = archive.remainingRivetSteps,
+              !remaining.isSubset(of: pendingRivetDismissals) else { return }
+        pendingRivetDismissals.formUnion(remaining)
+        enqueueRivetDismissals()
+    }
+
+    private func enqueueRivetDismissals() {
+        guard !pendingRivetDismissals.isEmpty else { return }
+        let previous = writeTail
+        let token = generation
+        writeTail = Task { [weak self] in
+            await previous?.value
+            guard let self, self.generation == token, !self.pendingRivetDismissals.isEmpty else { return }
+            let dismissed = self.pendingRivetDismissals
+            let saved = await self.changeArchive { $0.remainingRivetSteps?.subtract(dismissed) }
+            if saved && self.generation == token {
+                self.pendingRivetDismissals.subtract(dismissed)
+            }
+        }
+    }
+
     @discardableResult
     func changeArchive(_ mutation: @escaping @Sendable (inout AppArchive) throws -> Void) async -> Bool {
         do {
@@ -238,6 +274,7 @@ final class GameAppModel {
         do {
             let initial = try await store.reset()
             generation = UUID()
+            pendingRivetDismissals.removeAll()
             session?.cancel()
             session = nil
             adopt(initial)
@@ -255,6 +292,7 @@ final class GameAppModel {
     }
     func sceneBecameActive() {
         isActive = true
+        if !isNavigating { enqueueRivetDismissals() }
         if session?.phase != .studying && session?.phase != .recalling && session?.phase != .preparing {
             onFeedback?("music_menu")
         }

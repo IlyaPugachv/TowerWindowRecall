@@ -3,6 +3,7 @@ import SwiftUI
 struct TowerYardView: View {
     var app: GameAppModel
     var onNavigate: (AppRoute) -> Void
+    var isFrontmost = true
     @State private var showEndlessLock = false
     @State private var confirmNewRun = false
     @State private var starting = false
@@ -16,6 +17,10 @@ struct TowerYardView: View {
         app.archive.floors < 30 ? "Continue Building" : app.archive.stars < 90 ? "Improve Stars" : "Explore Tower"
     }
 
+    private var canShowTour: Bool {
+        isFrontmost && app.session == nil && !starting && !showEndlessLock && !confirmNewRun
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 740
@@ -26,16 +31,15 @@ struct TowerYardView: View {
                     yardCounter("Floors", value: "\(app.archive.floors)/30", symbol: "building.2.fill")
                     yardCounter("Stars", value: "\(app.archive.stars)/90", symbol: "star.fill")
                 }
-                // The scene absorbs spare height; the controls never need a scroll view.
                 towerScene
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .layoutPriority(-1)
-                ConstructionButton(title: primaryTitle, systemImage: "arrow.up.right") { continueCampaign() }
+                ConstructionButton(primaryTitle, systemImage: "arrow.up.right", rivetStep: .yard) { continueCampaign() }
                     .lineLimit(1).minimumScaleFactor(0.75)
                     .disabled(starting)
                 HStack(spacing: 10) {
-                    ConstructionButton(title: "Campaign", systemImage: "map.fill", secondary: true) { onNavigate(.map) }
-                    ConstructionButton(title: "Practice", systemImage: "slider.horizontal.3", secondary: true) { onNavigate(.practice) }
+                    ConstructionButton(title: "Campaign", systemImage: "map.fill", secondary: true) { leaveYard(for: .map) }
+                    ConstructionButton(title: "Practice", systemImage: "slider.horizontal.3", secondary: true) { leaveYard(for: .practice) }
                 }.lineLimit(1).minimumScaleFactor(0.7)
                 endlessPanel
             }
@@ -46,6 +50,8 @@ struct TowerYardView: View {
         }
         .background { SceneBackground(district: district) }
         .foregroundStyle(Palette.navy)
+        .rivetTour(step: canShowTour ? .yard : nil, app: app,
+                   message: "Tap \(primaryTitle) to open your campaign. Each new floor starts with a window pattern.")
         .alert("Endless Tower", isPresented: $showEndlessLock) {
             Button("Continue Building") { continueCampaign() }
             Button("Not Now", role: .cancel) {}
@@ -58,13 +64,13 @@ struct TowerYardView: View {
 
     private var yardToolbar: some View {
         HStack {
-            iconButton("Settings", symbol: "gearshape.fill") { onNavigate(.settings) }
+            iconButton("Settings", symbol: "gearshape.fill") { leaveYard(for: .settings) }
             Spacer(minLength: 8)
             Text("TOWER YARD").font(.system(size: 12, weight: .black, design: .rounded)).tracking(3)
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Palette.cream.opacity(0.85), in: Capsule())
             Spacer(minLength: 8)
-            iconButton("History", symbol: "clock.arrow.circlepath") { onNavigate(.history) }
+            iconButton("History", symbol: "clock.arrow.circlepath") { leaveYard(for: .history) }
         }
     }
 
@@ -156,8 +162,14 @@ struct TowerYardView: View {
             .accessibilityElement(children: .combine)
     }
 
+    private func leaveYard(for destination: AppRoute) {
+        app.finishRivetStep(.yard)
+        onNavigate(destination)
+    }
+
     private func continueCampaign() {
         guard !starting else { return }
+        app.finishRivetStep(.yard)
         if app.archive.stars == 90 { onNavigate(.map); return }
         let levelID = app.archive.floors == 30 ? app.archive.improvementLevelID ?? "L30" : app.archive.currentLevelID
         starting = true
@@ -166,6 +178,7 @@ struct TowerYardView: View {
 
     private func startEndless(new: Bool) {
         guard !starting else { return }
+        app.finishRivetStep(.yard)
         starting = true
         Task { await app.startEndless(newRun: new); starting = false }
     }

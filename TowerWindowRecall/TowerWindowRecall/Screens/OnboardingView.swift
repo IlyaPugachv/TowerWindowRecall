@@ -48,6 +48,8 @@ struct OnboardingView: View {
             SceneBackground(district: 1, paused: phase == .study || phase == .answer, motionSpeed: 1.35)
         }
         .foregroundStyle(Palette.navy)
+        .rivetTour(step: !replay && page == 0 && !finished ? .welcome : nil,
+                   app: app, message: "I’m Rivet, your site guide. Tap Next to try your first window pattern.")
         .onDisappear { cancelDemo() }
         .onChange(of: scenePhase) { _, value in
             if value != .active {
@@ -61,15 +63,16 @@ struct OnboardingView: View {
 
     private var pageNavigation: some View {
         HStack(spacing: 12) {
-            Button { changePage(page - 1) } label: {
-                Label("Back", systemImage: "chevron.left")
-                    .frame(minWidth: 70, minHeight: 44)
-                    .background(Palette.cream, in: Capsule())
-                    .contentShape(Capsule())
+            if page == 0 {
+                Color.clear.frame(width: 70, height: 44).accessibilityHidden(true)
+            } else {
+                Button { changePage(page - 1) } label: {
+                    Label("Back", systemImage: "chevron.left")
+                        .frame(minWidth: 70, minHeight: 44)
+                        .background(Palette.cream, in: Capsule())
+                        .contentShape(Capsule())
+                }
             }
-                .opacity(page == 0 ? 0 : 1)
-                .disabled(page == 0)
-                .accessibilityHidden(page == 0)
             Spacer(minLength: 0)
             Text("\(page + 1) / 5")
                 .font(.system(size: 14, weight: .heavy, design: .rounded).monospacedDigit())
@@ -117,9 +120,7 @@ struct OnboardingView: View {
                 closingLesson(compact: compact)
             } else {
                 tutorialHeading(compact: compact)
-                Spacer(minLength: 0)
                 tutorial(compact: compact)
-                Spacer(minLength: 0)
             }
             if let message = app.message {
                 Text(message).font(.system(size: 12, weight: .medium))
@@ -221,18 +222,24 @@ struct OnboardingView: View {
                 if page == 4 { finish() }
                 else { changePage(page + 1) }
             } label: {
-                Label(page == 4 ? "Start Building" : "Next", systemImage: "arrow.right")
+                Group {
+                    if page == 4 {
+                        Label("Start Building", systemImage: "arrow.right")
+                    } else {
+                        Text("Next")
+                    }
+                }
                     .font(.headline)
                     .padding(.horizontal, 22)
                     .frame(maxWidth: .infinity, minHeight: 52)
                     .contentShape([.interaction, .accessibility], Rectangle())
             }
-            .buttonStyle(OnboardingAdvanceButtonStyle())
+            .buttonStyle(OnboardingAdvanceButtonStyle(rivetStep: page == 0 && !replay ? .welcome : nil))
             .accessibilityLabel(page == 4 ? "Start Building" : "Next")
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .disabled(finished)
         }
-        .padding(.top, 8)
+        .padding(.top, (1...3).contains(page) ? 0 : 8)
     }
 
     private func tutorial(compact: Bool) -> some View {
@@ -374,7 +381,9 @@ struct OnboardingView: View {
                     presentation: tutorialPresentation,
                     highlighted: phase == .study ? signal : nil,
                     onTap: tutorialTapAction)
-            .frame(height: compact ? 216 : 244)
+            .frame(minHeight: compact ? 218 : 244, maxHeight: .infinity)
+            // The decorative facade extends six points beyond the board.
+            .padding(.vertical, 6)
     }
 
     private func selectCell(_ cell: Int) {
@@ -505,6 +514,7 @@ struct OnboardingView: View {
 
     private func changePage(_ next: Int) {
         guard !finished, scenePhase == .active, titles.indices.contains(next), next != page else { return }
+        if !replay && page == 0 { app.finishRivetStep(.welcome) }
         pageDirection = next > page ? 1 : -1
         cancelDemo()
         answer = []; signal = nil; step = 0; phase = .ready
@@ -557,6 +567,7 @@ struct OnboardingView: View {
 
     private func finish() {
         guard !finished else { return }
+        if !replay && page == 0 { app.finishRivetStep(.welcome) }
         cancelDemo()
         finished = true
         AudioFeedback.shared.play(.uiTap)
@@ -570,34 +581,25 @@ struct OnboardingView: View {
 }
 
 private struct OnboardingAdvanceButtonStyle: ButtonStyle {
+    let rivetStep: RivetStep?
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let artwork = Image(decorative: "wr_onboarding_button")
+            .resizable(capInsets: EdgeInsets(top: 0, leading: 25, bottom: 0, trailing: 25), resizingMode: .stretch)
+        return configuration.label
             .foregroundStyle(Palette.navy)
             .background {
-                HStack(spacing: 0) {
-                    endPlate
-                    Spacer(minLength: 0)
-                    endPlate
-                }
-                .background(Palette.gold)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .accessibilityHidden(true)
+                artwork.allowsHitTesting(false).accessibilityHidden(true)
             }
+            .rivetTarget(rivetStep) { artwork }
             .brightness(configuration.isPressed ? -0.07 : 0)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .opacity(isEnabled ? 1 : 0.55)
             .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 
-    private var endPlate: some View {
-        Rectangle().fill(Palette.blue).frame(width: 14)
-            .overlay {
-                Circle().fill(Palette.gold).frame(width: 6, height: 6)
-            }
-    }
 }
 
 /// Original cutout artwork carries the scene; light and small suspended stars add

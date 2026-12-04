@@ -1,0 +1,122 @@
+import SwiftUI
+import UIKit
+import QuartzCore
+
+/// Core Animation moves the cached artwork independently of SwiftUI layout and input.
+struct DistrictBackdrop: UIViewRepresentable {
+    let asset: String
+    let speed: Double
+    let moving: Bool
+
+    func makeUIView(context: Context) -> DistrictBackdropView { DistrictBackdropView(frame: .zero) }
+
+    func updateUIView(_ view: DistrictBackdropView, context: Context) {
+        view.configure(asset: asset, speed: Float(speed), moving: moving)
+    }
+}
+
+final class DistrictBackdropView: UIView {
+    private let scene = CALayer()
+    private let artwork = CALayer()
+    private let motes = (0..<12).map { _ in CALayer() }
+    private let horizontalTravel: CGFloat = 9
+    private let verticalTravel: CGFloat = 5
+    private var assetName: String?
+    private var layoutSize: CGSize = .zero
+    private var requestedRate: Float = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        scene.speed = 0
+        layer.addSublayer(scene)
+        scene.addSublayer(artwork)
+        artwork.contentsGravity = .resizeAspectFill
+        artwork.masksToBounds = true
+        artwork.minificationFilter = .trilinear
+
+        let orbit = CAKeyframeAnimation(keyPath: "position")
+        orbit.path = CGPath(ellipseIn: CGRect(x: -horizontalTravel, y: -verticalTravel,
+                                               width: horizontalTravel * 2, height: verticalTravel * 2),
+                            transform: nil)
+        orbit.isAdditive = true
+        orbit.calculationMode = .paced
+        orbit.timingFunction = CAMediaTimingFunction(name: .linear)
+        orbit.duration = 32
+        orbit.repeatCount = .infinity
+        artwork.add(orbit, forKey: "districtDrift")
+
+        for (index, mote) in motes.enumerated() {
+            let diameter = CGFloat(3 + 2 * (index % 3))
+            mote.bounds.size = CGSize(width: diameter, height: diameter)
+            mote.cornerRadius = diameter / 2
+            mote.backgroundColor = UIColor(red: 1, green: 0.95, blue: 0.84, alpha: 1).cgColor
+            mote.opacity = 0
+            scene.addSublayer(mote)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("Use init(frame:)") }
+
+    func configure(asset: String, speed: Float, moving: Bool) {
+        if assetName != asset {
+            assetName = asset
+            artwork.contents = UIImage(named: asset)?.cgImage
+        }
+        requestedRate = moving ? speed : 0
+        updatePlaybackRate()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updatePlaybackRate()
+    }
+
+    private func updatePlaybackRate() {
+        let rate = window == nil ? 0 : requestedRate
+        guard scene.speed != rate else { return }
+        let parentTime = layer.convertTime(CACurrentMediaTime(), from: nil)
+        let currentPhase = scene.convertTime(parentTime, from: layer)
+        // Anchor the new clock to the current frame when freezing or resuming the scene.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        scene.beginTime = parentTime
+        scene.timeOffset = currentPhase
+        scene.speed = rate
+        CATransaction.commit()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let size = bounds.size
+        guard size != layoutSize, size.width > 0, size.height > 0 else { return }
+        layoutSize = size
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        scene.frame = bounds
+        artwork.frame = scene.bounds.insetBy(dx: -(horizontalTravel + 1), dy: -(verticalTravel + 1))
+        for (index, mote) in motes.enumerated() {
+            let x = size.width * (0.5 + 0.42 * sin(CGFloat(index) * 3.9))
+            mote.position = CGPoint(x: x, y: size.height + 8)
+            let rise = CABasicAnimation(keyPath: "position.y")
+            rise.isAdditive = true
+            rise.fromValue = 0
+            rise.toValue = -(size.height + 16)
+            let fade = CAKeyframeAnimation(keyPath: "opacity")
+            fade.values = [0, 0.4, 0.4, 0]
+            fade.keyTimes = [0, 0.2, 0.8, 1]
+            let loop = CAAnimationGroup()
+            loop.duration = Double(18 + index)
+            rise.duration = loop.duration
+            fade.duration = loop.duration
+            loop.animations = [rise, fade]
+            loop.timeOffset = loop.duration * (Double(index) * 0.173).truncatingRemainder(dividingBy: 1)
+            loop.repeatCount = .infinity
+            mote.add(loop, forKey: "dustDrift")
+        }
+        CATransaction.commit()
+    }
+}

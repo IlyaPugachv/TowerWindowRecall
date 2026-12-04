@@ -230,11 +230,17 @@ struct AttemptResult: Codable, Identifiable, Sendable {
     }
 }
 
+enum RivetStep: String, Codable, Hashable, CaseIterable, Sendable {
+    case welcome, yard, roundReady, recall, result
+}
+
 struct AppArchive: Codable, Sendable {
     var schemaVersion = 1
     var contentVersion = "1.0.0"
     var revision: Int = 0
     var onboardingCompleted = false
+    // Older archives lack this key and stay opted out. Only new archives start the tour.
+    var remainingRivetSteps: Set<String>? = Set(RivetStep.allCases.map(\.rawValue))
     var settings = GameSettings()
     var campaignProgress: [String: CampaignLevelProgress] = [:]
     var districtPresentations: Set<String> = []

@@ -19,7 +19,7 @@ struct ContentView: View {
             } else {
                 ZStack {
                     NavigationStack(path: $path) {
-                        TowerYardView(app: app, onNavigate: navigate)
+                        TowerYardView(app: app, onNavigate: navigate, isFrontmost: path.isEmpty)
                             .toolbar(.hidden, for: .navigationBar)
                             .navigationDestination(for: AppRoute.self) { destination in
                                 screen(destination)
@@ -77,6 +77,7 @@ struct ContentView: View {
                 }.padding(12).background(Palette.cream).foregroundStyle(Palette.navy)
             }
         }
+        .rivetTourHost(app: app)
         .confirmationDialog("Reset Local Data?", isPresented: $resetConfirmation, titleVisibility: .visible) {
             Button("Reset All Data", role: .destructive) { Task { await app.resetAllData(); if app.loadError == nil { await load(); path = [] } } }
         } message: { Text("This deletes all campaign progress, stars, runs, history, and settings from this device.") }

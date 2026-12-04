@@ -1,5 +1,4 @@
 import SwiftUI
-import UIKit
 
 struct GameplayView: View {
     let app: GameAppModel
@@ -12,6 +11,7 @@ struct GameplayView: View {
     @State private var lastTapped: Int?
     @State private var flashTask: Task<Void, Never>?
     @State private var frozenBoardHeight: CGFloat?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption) private var sequenceTextSize: CGFloat = 12
@@ -19,6 +19,29 @@ struct GameplayView: View {
     private var recalling: Bool { session.phase == .recalling }
     private var studying: Bool { session.phase == .studying }
     private var inputCount: Int { session.answer.count(for: pattern.rule) }
+    private var rivetStep: RivetStep? {
+        guard scenePhase == .active, app.isActive, !app.isNavigating, !showHelp, !confirmLeave else { return nil }
+        switch session.phase {
+        case .ready: return .roundReady
+        case .recalling where session.answer.isEmpty: return .recall
+        default: return nil
+        }
+    }
+    private var rivetMessage: String {
+        if recalling {
+            switch pattern.rule {
+            case .sequence: return "Tap the windows in the order you remember. Then tap Check."
+            case .recall: return "Tap the windows you remember. Change any mark before you tap Check."
+            case .focus: return "Mark only the gold circles you remember. Then tap Check."
+            }
+        }
+        if startTitle == "Try Again" { return "Tap Try Again when you're ready to watch the pattern." }
+        return "Tap Start when you're ready. " + pattern.rule.instruction
+    }
+    private var startTitle: String {
+        session.message?.contains("could not be started") == true ? "Try Again" : "Start"
+    }
+
     var body: some View {
         ZStack {
             SceneBackground(district: pattern.difficultyBand, animated: false)
@@ -29,6 +52,7 @@ struct GameplayView: View {
                     if typeSize.isAccessibilitySize { accessibleGameLayout }
                     else { standardGameLayout(size: proxy.size) }
                 }
+                .rivetTour(step: rivetStep, app: app, message: rivetMessage)
                 .accessibilityHidden(session.phase == .paused)
                 if session.phase == .paused { pausePanel }
             }
@@ -58,7 +82,6 @@ struct GameplayView: View {
         } message: { Text("Your submitted results are saved. This answer will be discarded.") }
         .onChange(of: session.phase) { _, phase in
             if phase != .recalling { flashTask?.cancel(); lastTapped = nil }
-
         }
         .onDisappear { flashTask?.cancel() }
     }
@@ -79,6 +102,7 @@ struct GameplayView: View {
                     }.padding(.horizontal, 16).padding(.vertical, 8)
                         .frame(maxWidth: 430).frame(maxWidth: .infinity)
                 }
+                .rivetClipsTargets()
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: session.phase) { _, phase in
                     if phase == .studying || phase == .recalling {
@@ -226,7 +250,10 @@ struct GameplayView: View {
     @ViewBuilder private var controls: some View {
         switch session.phase {
         case .ready:
-            ConstructionButton(session.message?.contains("could not be started") == true ? "Try Again" : "Start", systemImage: "play.fill", sound: false) { session.start() }
+            ConstructionButton(startTitle, systemImage: "play.fill", sound: false, rivetStep: .roundReady) {
+                session.start()
+                if session.phase == .preparing { app.finishRivetStep(.roundReady) }
+            }
         case .studying where pattern.guided:
             if typeSize.isAccessibilitySize { VStack(spacing: 8) { guidedControls } }
             else { HStack(spacing: 8) { guidedControls } }
@@ -236,8 +263,11 @@ struct GameplayView: View {
                     editButton("Undo", symbol: "arrow.uturn.backward") { session.undo() }
                 }
                 editButton("Clear", symbol: "eraser") { session.clear() }
-                ConstructionButton("Check", systemImage: typeSize.isAccessibilitySize ? nil : "checkmark", sound: false) { session.check() }
-                    .disabled(pattern.rule == .sequence && inputCount != pattern.signalCount)
+                ConstructionButton("Check", systemImage: typeSize.isAccessibilitySize ? nil : "checkmark", sound: false) {
+                    if session.canCheck && session.answer.isEmpty { app.finishRivetStep(.recall) }
+                    session.check()
+                }
+                .disabled(pattern.rule == .sequence && inputCount != pattern.signalCount)
             }
         default:
             ConstructionButton("Please wait", secondary: true) {}.disabled(true)
@@ -307,8 +337,9 @@ struct GameplayView: View {
         })).tint(Palette.blue)
     }
     private func mark(_ index: Int) {
-        let count = session.answer.sequence.count
+        let count = inputCount
         session.mark(index)
+        if count == 0 && inputCount > 0 { app.finishRivetStep(.recall) }
         if pattern.rule == .sequence, session.answer.sequence.count > count {
             lastTapped = index
             flashTask?.cancel()

@@ -18,82 +18,33 @@ struct SceneBackground: View {
     var motionSpeed = 1.0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var motionElapsed = Duration.zero
-    @State private var motionStartedAt: ContinuousClock.Instant?
-
-    private var isRunning: Bool {
-        animated && !paused && !reduceMotion && scenePhase == .active
-    }
-
     var body: some View {
+        let asset = String(format: "wr_background_%02d", min(5, max(1, district)))
         GeometryReader { proxy in
-            TimelineView(.animation(paused: !isRunning)) { _ in
-                let runningTime = motionStartedAt?.duration(to: ContinuousClock().now) ?? .zero
-                let elapsed = (motionElapsed + runningTime).components
-                let time = (Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18) * motionSpeed
-                ZStack {
-                    Image(String(format: "wr_background_%02d", min(5, max(1, district))))
-                        .resizable().scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height)
-                        .scaleEffect(animated ? 1.035 : 1)
-                        .offset(x: animated ? sin(time / 7) * 5 : 0,
-                                y: animated ? cos(time / 9) * 4 : 0)
-                    if animated { ConstructionSkyLights(time: time) }
-                }.frame(width: proxy.size.width, height: proxy.size.height).clipped()
+            if animated {
+                DistrictBackdrop(asset: asset, speed: motionSpeed,
+                                 moving: scenePhase == .active && !paused && !reduceMotion)
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+            } else {
+                Image(decorative: asset).resizable().scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height).clipped()
             }
         }
         .background(Palette.sky).ignoresSafeArea()
         .allowsHitTesting(false).accessibilityHidden(true)
-        // Page transitions must not repeatedly interpolate the frame-by-frame offsets.
-        .transaction { $0.animation = nil }
-        .onAppear { setMotionRunning(isRunning) }
-        .onChange(of: isRunning) { _, running in setMotionRunning(running) }
-        .onDisappear { setMotionRunning(false) }
-    }
-
-    private func setMotionRunning(_ running: Bool) {
-        let now = ContinuousClock().now
-        if running {
-            if motionStartedAt == nil { motionStartedAt = now }
-        } else if let startedAt = motionStartedAt {
-            // Freeze the current phase instead of snapping back or counting time off-screen.
-            motionElapsed += startedAt.duration(to: now)
-            motionStartedAt = nil
-        }
     }
 }
 
-/// Slow sunlight and drifting dust belong to the scenery, never to the memory board.
-private struct ConstructionSkyLights: View {
-    let time: TimeInterval
-    var body: some View {
-        Canvas { context, size in
-            for index in 0..<12 {
-                let seed = Double(index)
-                let travel = (time / (18 + seed) + seed * 0.173).truncatingRemainder(dividingBy: 1)
-                let x = size.width * (0.08 + 0.84 * (sin(seed * 3.9) + 1) / 2)
-                    + sin(time / 4 + seed) * 9
-                let y = size.height * (1.06 - travel * 1.16)
-                let radius = 1.5 + Double(index % 3)
-                let opacity = sin(travel * .pi) * 0.48
-                let rect = CGRect(x: x, y: y, width: radius * 2, height: radius * 2)
-                context.fill(Path(ellipseIn: rect), with: .color(Palette.cream.opacity(opacity)))
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            Circle().fill(RadialGradient(colors: [Palette.cream.opacity(0.3), .clear],
-                                        center: .center, startRadius: 0, endRadius: 180))
-                .frame(width: 360, height: 360).offset(x: -100, y: -140)
-        }
-    }
-}
 struct ConstructionButton: View {
     let title: String
     var systemImage: String? = nil
     var secondary = false
     var sound = true
+    let rivetStep: RivetStep?
     let action: () -> Void
-    init(_ title: String, systemImage: String? = nil, secondary: Bool = false, sound: Bool = true, action: @escaping () -> Void) {
+    init(_ title: String, systemImage: String? = nil, secondary: Bool = false, sound: Bool = true,
+         rivetStep: RivetStep? = nil, action: @escaping () -> Void) {
+        self.rivetStep = rivetStep
         self.title = title; self.systemImage = systemImage; self.secondary = secondary; self.sound = sound; self.action = action
     }
     init(title: String, systemImage: String? = nil, secondary: Bool = false, action: @escaping () -> Void) {
@@ -106,27 +57,32 @@ struct ConstructionButton: View {
                 Text(title).multilineTextAlignment(.center)
             }.font(.headline).frame(maxWidth: .infinity, minHeight: 52).padding(.horizontal, 12)
                 .contentShape([.interaction, .accessibility], Rectangle())
-        }.buttonStyle(ConstructionButtonStyle(secondary: secondary))
+        }.buttonStyle(ConstructionButtonStyle(secondary: secondary, rivetStep: rivetStep))
             .accessibilityLabel(title)
     }
 }
 struct ConstructionButtonStyle: ButtonStyle {
     var secondary = false
+    var rivetStep: RivetStep?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .foregroundStyle(secondary ? Palette.cream : Palette.navy)
-            .background {
-                StretchableArtwork(asset: secondary ? "wr_ui_button_blue" : "wr_ui_button_gold",
-                                   xCuts: [0, 66.0/720, 654.0/720, 1], yCuts: [0, 0.25, 0.75, 1],
-                                   edgeWidth: 15, edgeHeight: 10)
-            }
-            .background(secondary ? Color(red: 16/255, green: 88/255, blue: 140/255) : Palette.gold, in: RoundedRectangle(cornerRadius: 16))
+            .background { face }
+            .rivetTarget(rivetStep) { face }
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .brightness(configuration.isPressed ? -0.07 : 0)
             .opacity(enabled ? 1 : 0.55)
             .animation(.easeOut(duration: configuration.isPressed ? 0.09 : 0.11), value: configuration.isPressed)
+    }
+
+    private var face: some View {
+        StretchableArtwork(asset: secondary ? "wr_ui_button_blue" : "wr_ui_button_gold",
+                           xCuts: [0, 66.0/720, 654.0/720, 1], yCuts: [0, 0.25, 0.75, 1],
+                           edgeWidth: 15, edgeHeight: 10)
+            .background(secondary ? Color(red: 16/255, green: 88/255, blue: 140/255) : Palette.gold,
+                        in: RoundedRectangle(cornerRadius: 16))
     }
 }
 struct ConstructionPanel<Content: View>: View {
@@ -223,6 +179,8 @@ struct FacadeBoard: View {
             let widthLimit = (proxy.size.width - 44 - CGFloat(pattern.grid.columns - 1) * gap) / CGFloat(pattern.grid.columns)
             let heightLimit = (proxy.size.height - 30 - CGFloat(pattern.grid.rows - 1) * gap) / CGFloat(pattern.grid.rows)
             let cell = max(44, min(62, min(widthLimit, heightLimit)))
+            let backing = RoundedRectangle(cornerRadius: 14).fill(Palette.navy)
+            let surround = FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, max(1, pattern.difficultyBand))))
             VStack(spacing: gap) {
                 ForEach(Array((0..<pattern.grid.rows).reversed()), id: \.self) { row in
                     HStack(spacing: gap) {
@@ -242,11 +200,19 @@ struct FacadeBoard: View {
                     }.accessibilityHidden(true)
                 }
             }.padding(.horizontal, 9).padding(.vertical, 6)
-                .background(Palette.navy, in: RoundedRectangle(cornerRadius: 14))
+                .background { backing }
+                .padding(6)
                 .overlay {
-                    FacadeSurround(asset: String(format: "wr_facade_%02d", min(5, max(1, pattern.difficultyBand))))
-                        .allowsHitTesting(false).accessibilityHidden(true).padding(-6)
+                    surround
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
+                .rivetTarget(presentation == .answer ? .recall : nil) {
+                    ZStack {
+                        backing.padding(6)
+                        surround
+                    }
+                }
+                .padding(-6)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityElement(children: .contain)
