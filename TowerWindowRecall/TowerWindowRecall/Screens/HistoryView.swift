@@ -90,7 +90,7 @@ struct HistoryView: View {
             .scrollPosition(id: $scrollID)
         }
         .background { SceneBackground(district: 1, paused: selectedAttempt != nil || app.session != nil) }
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .font(.yardBody(.body))
         .onAppear {
             guard !loaded else { return }
@@ -173,7 +173,7 @@ struct HistoryView: View {
                 if filterCount > 0 { Text("\(filterCount)").monospacedDigit() }
             }
             .font(.yardBody(.subheadline))
-            .foregroundStyle(filtersOpen || filterCount > 0 ? Palette.inkBlue : Palette.navy)
+            .foregroundStyle(filtersOpen || filterCount > 0 ? Palette.sky : Palette.cream)
             .frame(minHeight: 44)
         }
         .buttonStyle(.plain)
@@ -222,7 +222,7 @@ struct HistoryView: View {
         HStack {
             Text(label).font(.yardBody(.subheadline))
             Spacer()
-            Picker(label, selection: selection, content: options).tint(Palette.inkBlue)
+            Picker(label, selection: selection, content: options).tint(Palette.sky)
         }.frame(minHeight: 44)
     }
 
@@ -345,7 +345,7 @@ private struct ArchivedAttemptView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             Text(result.title).font(.yardDisplay(.largeTitle)).accessibilityAddTraits(.isHeader)
                             Label("\(result.roundedAccuracy)%", systemImage: result.success ? "checkmark.seal.fill" : "scope")
-                                .font(.yardDisplay(.largeTitle)).monospacedDigit().foregroundStyle(Palette.inkBlue)
+                                .font(.yardDisplay(.largeTitle)).monospacedDigit().foregroundStyle(Palette.sky)
                             Text("\(result.mode.title) · \(result.rule.title)").font(.yardBody(.headline))
                             if let daily = result.daily { Text("\(daily.title) · \(daily.day)").font(.yardBody(.subheadline)) }
                             Text(result.date.formatted(date: .abbreviated, time: .shortened)).font(.yardBody(.subheadline))
@@ -378,7 +378,7 @@ private struct ArchivedAttemptView: View {
             }
             .background { SceneBackground(district: 1, paused: reviewing) }
             .font(.yardBody(.body))
-            .foregroundStyle(Palette.navy)
+            .foregroundStyle(Palette.cream)
             .navigationTitle("Saved Attempt").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Back") { dismiss() } } }
             .sheet(isPresented: $reviewing) {

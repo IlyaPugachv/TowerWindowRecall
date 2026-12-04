@@ -68,7 +68,7 @@ struct PracticeSetupView: View {
                             }
                             Divider()
                             Toggle("Guided Study", isOn: $configuration.guided)
-                                .font(.yardBody(.headline)).tint(Palette.inkBlue)
+                                .font(.yardBody(.headline)).tint(Palette.sky)
                             Text(configuration.guided ? "You decide when to hide the pattern. In Sequence, advance one signal at a time." : "Study the pattern for the selected time, then recall it without a timer.")
                                 .font(.yardBody(.footnote)).fixedSize(horizontal: false, vertical: true)
                         }
@@ -103,7 +103,7 @@ struct PracticeSetupView: View {
         }
         .background { SceneBackground(district: 1, paused: app.session != nil) }
         .font(.yardBody(.body))
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .onAppear {
             guard !loaded else { return }
             configuration = app.archive.practice(for: app.practiceSetupRule)

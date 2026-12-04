@@ -44,9 +44,9 @@ struct HowToPlayView: View {
                 .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
             }
             .background { SceneBackground(animated: false) }
-            .toolbarBackground(Palette.cream, for: .navigationBar)
+            .toolbarBackground(Palette.panel, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
-            .foregroundStyle(Palette.navy)
+            .foregroundStyle(Palette.cream)
             .navigationTitle("How to Play")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,7 +57,7 @@ struct HowToPlayView: View {
                     Button("Done") { dismiss() }.font(.yardBody(.headline))
                 }
             }
-            .tint(Palette.inkBlue)
+            .tint(Palette.sky)
         }
     }
 
@@ -66,7 +66,7 @@ struct HowToPlayView: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol).font(.yardBody(.headline)).foregroundStyle(Palette.inkBlue)
+                Image(systemName: symbol).font(.yardBody(.headline)).foregroundStyle(Palette.sky)
             }
             .font(.yardDisplay(.title2))
             .accessibilityAddTraits(.isHeader)

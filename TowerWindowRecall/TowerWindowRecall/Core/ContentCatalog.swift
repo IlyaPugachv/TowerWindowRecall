@@ -86,7 +86,8 @@ struct ContentCatalog: Decodable, Sendable {
         for (index, district) in districts.enumerated() {
             try require(district.title == titles[index] && district.grid == grids[index], "District geometry")
             try require(district.levelIDs == Array(ids[(index * 6)..<(index * 6 + 6)]), "District levels")
-            try require(district.facadeAssetID == String(format: "wr_facade_%02d", index + 1) && district.backgroundID == String(format: "wr_background_%02d", index + 1), "District assets")
+            try require(district.facadeAssetID == String(format: "wr_facade_%02d", index + 1)
+                        && district.backgroundID == DistrictDefinition.backgroundAssetID(for: index + 1), "District assets")
             for (position, id) in district.levelIDs.enumerated() {
                 guard let level = level(id) else { throw CatalogError.invalid("Missing level \(id)") }
                 try require(level.districtID == district.id && level.difficultyBand == index + 1 && level.grid == district.grid && level.rule == order[position], "Level mapping \(id)")

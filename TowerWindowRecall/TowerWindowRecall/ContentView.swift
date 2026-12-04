@@ -26,10 +26,10 @@ struct ContentView: View {
                                 screen(destination)
                                     .navigationBarTitleDisplayMode(.inline)
                                     .toolbar(.visible, for: .navigationBar)
-                                    .toolbarBackground(Palette.cream, for: .navigationBar)
+                                    .toolbarBackground(Palette.panel, for: .navigationBar)
                                     .toolbarBackground(.visible, for: .navigationBar)
                             }
-                    }.tint(Palette.inkBlue)
+                    }.tint(Palette.sky)
                         .allowsHitTesting(app.session == nil)
                         .accessibilityHidden(app.session != nil)
                     if let session = app.session {
@@ -46,15 +46,16 @@ struct ContentView: View {
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: app.archive.onboardingCompleted)
         .overlay {
             if scenePhase != .active && resourcesReady {
-                Palette.navy.ignoresSafeArea()
+                Palette.night.ignoresSafeArea()
                     .overlay(Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98))
                     .accessibilityLabel("Game paused")
             }
         }
-        .background(Palette.cream.ignoresSafeArea())
+        .background(Palette.night.ignoresSafeArea())
         .font(.yardBody(.body))
-        .tint(Palette.inkBlue)
-        .preferredColorScheme(.light)
+        .foregroundStyle(Palette.cream)
+        .tint(Palette.sky)
+        .preferredColorScheme(.dark)
         .statusBarHidden(true)
         .task {
             app.onFeedback = { name in
@@ -87,7 +88,7 @@ struct ContentView: View {
                 HStack {
                     Text(message).font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading)
                     if !message.hasPrefix("Local storage is unavailable") { Button("Dismiss") { app.message = nil }.font(.yardBody(.caption).bold()) }
-                }.padding(12).background(Palette.cream).foregroundStyle(Palette.navy)
+                }.padding(12).background(Palette.panel).foregroundStyle(Palette.cream)
             }
         }
         .rivetTourHost(app: app)
@@ -117,7 +118,7 @@ struct ContentView: View {
         await app.load()
         guard app.loadError == nil else { return }
         _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
-        _ = UIImage(named: "wr_tower_city")?.preparingForDisplay()
+        _ = UIImage(named: DistrictDefinition.backgroundAssetID(for: 1))?.preparingForDisplay()
         await AudioFeedback.shared.prepare()
         AudioFeedback.shared.configure(app.archive.settings)
         // Resource preparation runs during the intro. Slow storage still has to finish safely.

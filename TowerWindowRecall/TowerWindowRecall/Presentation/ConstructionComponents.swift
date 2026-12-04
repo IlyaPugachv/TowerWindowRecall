@@ -6,7 +6,9 @@ enum Palette {
     static let blue = Color(red: 24/255, green: 123/255, blue: 194/255)
     static let gold = Color(red: 1, green: 196/255, blue: 61/255)
     static let inkBlue = Color(red: 0.035, green: 0.39, blue: 0.60)
-    static let paper = Color(red: 1.0, green: 0.972, blue: 0.914)
+    static let night = Color(red: 12/255, green: 24/255, blue: 43/255)
+    static let panel = Color(red: 17/255, green: 35/255, blue: 56/255)
+    static let panelTop = Color(red: 25/255, green: 51/255, blue: 78/255)
     static let clay = Color(red: 187/255, green: 101/255, blue: 70/255)
     static let navy = Color(red: 24/255, green: 43/255, blue: 70/255)
     static let cream = Color(red: 1, green: 242/255, blue: 214/255)
@@ -18,22 +20,23 @@ struct SceneBackground: View {
     var animated = true
     var paused = false
     var motionSpeed = 1.0
+    var artwork: String? = nil
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let asset = district == 1 ? "wr_tower_city" : String(format: "wr_background_%02d", min(5, max(1, district)))
+        let asset = artwork ?? DistrictDefinition.backgroundAssetID(for: min(5, max(1, district)))
         GeometryReader { proxy in
             if reduceTransparency {
-                Palette.cream
+                Palette.night
             } else {
                 DistrictBackdrop(asset: asset, speed: motionSpeed,
                                  moving: animated && scenePhase == .active && !paused && !reduceMotion)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
         }
-        .background(Palette.cream)
+        .background(Palette.night)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -114,12 +117,12 @@ extension View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return background {
             shape.fill(
-                LinearGradient(colors: [Palette.paper, Palette.cream], startPoint: .top, endPoint: .bottom)
+                LinearGradient(colors: [Palette.panelTop, Palette.panel], startPoint: .top, endPoint: .bottom)
             )
             .overlay {
-                shape.strokeBorder(Palette.inkBlue, lineWidth: 1.5)
+                shape.strokeBorder(Palette.sky.opacity(0.55), lineWidth: 1.5)
             }
-            .shadow(color: Palette.navy.opacity(0.30), radius: 0, y: 3)
+            .shadow(color: Color.black.opacity(0.45), radius: 3, y: 3)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
@@ -133,7 +136,7 @@ struct ConstructionPanel<Content: View>: View {
         content()
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(Palette.navy)
+            .foregroundStyle(Palette.cream)
             .arcadePanel()
     }
 }
@@ -144,7 +147,7 @@ struct StarsView: View {
             ForEach(0..<3) { index in
                 if index < count {
                     Image("wr_ui_star").resizable().scaledToFit().frame(width: 24, height: 24)
-                } else { Image(systemName: "star").foregroundStyle(Palette.navy.opacity(0.6)).frame(width: 24, height: 24) }
+                } else { Image(systemName: "star").foregroundStyle(Palette.cream.opacity(0.72)).frame(width: 24, height: 24) }
             }
         }.accessibilityElement(children: .ignore).accessibilityLabel("\(count) of 3 stars")
     }

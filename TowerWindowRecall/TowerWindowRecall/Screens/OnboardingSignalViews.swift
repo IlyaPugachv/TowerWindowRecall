@@ -78,7 +78,7 @@ struct FocusWorkedExample: View {
         VStack(spacing: compact ? 8 : 10) {
             exampleRow("Signals", panes: [.diamond, .empty, .circle],
                        description: "From left to right: blue diamond, empty window, gold circle.")
-            Capsule().fill(Palette.inkBlue.opacity(0.20))
+            Capsule().fill(Palette.sky.opacity(0.22))
                 .frame(height: 2)
                 .accessibilityHidden(true)
             exampleRow("Answer", panes: [.empty, .empty, .marked],
@@ -102,7 +102,7 @@ struct FocusWorkedExample: View {
             }
         }
         .font(.yardBody(.headline))
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
         .accessibilityValue(Text(description))

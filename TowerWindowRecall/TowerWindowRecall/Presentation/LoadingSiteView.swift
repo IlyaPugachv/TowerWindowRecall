@@ -1,7 +1,36 @@
 import SwiftUI
 
-/// The same illustrated site accompanies loading and the first introduction page.
+struct SiteIntroLayout {
+    static let maximumWidth: CGFloat = 480
+    let height: CGFloat
+    let largeText: Bool
+
+    var compact: Bool { largeText || height < 720 }
+    var sideInset: CGFloat { compact ? 18 : 24 }
+    var topInset: CGFloat { 8 }
+    var bottomInset: CGFloat { 12 }
+    var spacing: CGFloat { compact ? 10 : 14 }
+    var controlSpacing: CGFloat { compact ? 6 : 8 }
+    var cardInset: CGFloat { compact ? 14 : 18 }
+    var stageHeight: CGFloat { min(318, max(246, height * 0.40)) }
+}
+
+extension View {
+    func siteIntroRail() -> some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return background {
+            shape.fill(Palette.panel)
+                .overlay {
+                    shape.strokeBorder(Palette.sky.opacity(0.65), lineWidth: 1.5)
+                }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
 struct LoadingSiteView: View {
+    private static let harborAsset = "wr_loading_harbor"
     let error: String?
     let allowsReset: Bool
     let onRetry: () -> Void
@@ -12,86 +41,81 @@ struct LoadingSiteView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let compact = geometry.size.height < 680
-            let needsScroll = error != nil && (compact || typeSize.isAccessibilitySize)
-            if needsScroll {
+            let layout = SiteIntroLayout(height: geometry.size.height, largeText: typeSize.isAccessibilitySize)
+            if let error {
                 ScrollView {
-                    loadingContent(height: geometry.size.height, compact: true)
-                        .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+                    VStack(spacing: layout.spacing) {
+                        wordmark
+                            .frame(maxWidth: 300, maxHeight: 125)
+                            .padding(.vertical, 16)
+                        errorPanel(error)
+                    }
+                    .padding(.horizontal, layout.sideInset)
+                    .padding(.top, layout.topInset)
+                    .padding(.bottom, layout.bottomInset)
+                    .frame(maxWidth: SiteIntroLayout.maximumWidth)
+                    .frame(maxWidth: .infinity)
                 }
                 .scrollBounceBehavior(.basedOnSize)
             } else {
-                loadingContent(height: geometry.size.height, compact: compact)
-                    .frame(width: geometry.size.width, height: geometry.size.height)
+                loadingScene(in: geometry, layout: layout)
             }
         }
-        .background {
-            SceneBackground(district: 1, paused: error != nil || scenePhase != .active || reduceMotion)
-        }
-        .foregroundStyle(Palette.navy)
+        .background { backdrop }
+        .foregroundStyle(Palette.cream)
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .statusBarHidden(true)
     }
 
-    private func loadingContent(height: CGFloat, compact: Bool) -> some View {
-        VStack(spacing: compact ? 12 : 18) {
-            Spacer(minLength: 0)
-            title
-            ConstructionVignette(animate: error == nil && !reduceMotion && scenePhase == .active)
-                .frame(height: min(370, height * (error == nil ? 0.43 : 0.22)))
-            if let error {
-                errorPanel(error)
-            } else {
-                loadingIndicator
-            }
-            Spacer(minLength: 0)
+    private func loadingScene(in geometry: GeometryProxy, layout: SiteIntroLayout) -> some View {
+        let size = geometry.size
+        let midpoint = size.width / 2
+        let availableWidth = max(0, min(360, size.width - layout.sideInset * 2))
+        let design = LoaderTowerView.designSize
+        let stageWidth = min(availableWidth, size.height * 0.5 * design.width / design.height)
+        let stageHeight = stageWidth * design.height / design.width
+        let fullHeight = size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+        // The illustration's lit quay runs across this height of the full-bleed artwork.
+        let stageBottom = fullHeight * 0.805 - geometry.safeAreaInsets.top
+        let titleWidth = min(320, min(availableWidth * 0.94, size.height * 0.48))
+        let titleHeight = titleWidth * 0.4
+        let gap = min(44, max(14, size.height * 0.052))
+        let titleTop = max(layout.topInset, stageBottom - stageHeight - gap - titleHeight)
+
+        return ZStack {
+            wordmark
+                .frame(width: titleWidth, height: titleHeight)
+                .position(x: midpoint, y: titleTop + titleHeight / 2)
+
+            LoaderTowerView(animate: scenePhase == .active && !reduceMotion)
+                .frame(width: stageWidth, height: stageHeight)
+                .position(x: midpoint, y: stageBottom - stageHeight / 2)
         }
-        .padding(.horizontal, 22)
-        .padding(.vertical, compact ? 12 : 20)
-        .frame(maxWidth: 480)
+        .frame(width: size.width, height: size.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Loading Tower Window Recall")
     }
 
-    private var title: some View {
-        Text("Tower Window Recall")
-            .font(.yardDisplay(.largeTitle))
-            .foregroundStyle(Palette.navy)
-            .minimumScaleFactor(0.75)
-            .multilineTextAlignment(.center)
-            .padding(.horizontal, 20)
-            .padding(.vertical, 11)
-            .arcadePanel()
+    private var wordmark: some View {
+        Image("wr_loading_wordmark")
+            .resizable()
+            .scaledToFit()
+            .accessibilityLabel("Tower Window Recall")
             .accessibilityAddTraits(.isHeader)
     }
 
-    private var loadingIndicator: some View {
-        VStack(spacing: 8) {
-            TimelineView(.animation(minimumInterval: 1.0 / 30,
-                                    paused: reduceMotion || scenePhase != .active)) { frame in
-                let time = frame.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 6) {
-                    ForEach(0..<3) { index in
-                        let wave = (cos(time * .pi - Double(index) * 0.8) + 1) / 2
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Palette.gold)
-                            .frame(width: 11, height: 14)
-                            .opacity(reduceMotion ? 1 : 0.45 + 0.55 * wave)
-                            .offset(y: reduceMotion ? 0 : -2 * wave)
-                    }
-                }
-            }
-            Text("Warming up the site…")
-                .font(.yardBody(.subheadline).weight(.semibold))
-                .foregroundStyle(Palette.cream)
+    private var backdrop: some View {
+        GeometryReader { geometry in
+            Image(decorative: Self.harborAsset)
+                .resizable()
+                .scaledToFill()
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .clipped()
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Palette.sky.opacity(0.7), lineWidth: 1.5)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading Tower Window Recall")
+        .background(Palette.night)
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 
     private func errorPanel(_ message: String) -> some View {
@@ -105,27 +129,5 @@ struct LoadingSiteView: View {
                 }
             }
         }
-    }
-}
-
-struct ConstructionVignette: View {
-    let animate: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            let side = min(proxy.size.width, proxy.size.height)
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animate)) { frame in
-                let wave = animate ? sin(frame.date.timeIntervalSinceReferenceDate * .pi / 2.4) : 0
-                Image(decorative: "wr_onboarding_build")
-                    .resizable().scaledToFit()
-                    .frame(width: side * 0.95, height: side * 0.95)
-                    .shadow(color: Palette.navy.opacity(0.32), radius: 5, y: 4)
-                    .rotationEffect(.degrees(wave * 0.45), anchor: .bottom)
-                    .offset(y: wave * 2)
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-            }
-        }
-        .accessibilityHidden(true)
-        .allowsHitTesting(false)
     }
 }

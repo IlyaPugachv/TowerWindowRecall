@@ -63,7 +63,7 @@ struct SettingsView: View {
             }
         }
         .background { SceneBackground(district: 1, paused: showHowTo || showOnboarding || showAbout) }
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .onAppear { settings = app.archive.settings }
         .confirmationDialog("Reset All Data?", isPresented: $confirmReset, titleVisibility: .visible) {
             Button("Delete All Local Data", role: .destructive) { reset() }
@@ -87,10 +87,10 @@ struct SettingsView: View {
             Label {
                 Text(title)
             } icon: {
-                Image(systemName: symbol).foregroundStyle(Palette.inkBlue)
+                Image(systemName: symbol).foregroundStyle(Palette.sky)
             }
         }
-        .tint(Palette.inkBlue)
+        .tint(Palette.sky)
         .frame(minHeight: 48)
         .accessibilityLabel(title)
     }
@@ -99,13 +99,13 @@ struct SettingsView: View {
         Button { AudioFeedback.shared.play(.uiTap); action() } label: {
             HStack {
                 Label {
-                    Text(title).foregroundStyle(Palette.navy)
+                    Text(title).foregroundStyle(Palette.cream)
                 } icon: {
-                    Image(systemName: symbol).foregroundStyle(Palette.inkBlue)
+                    Image(systemName: symbol).foregroundStyle(Palette.sky)
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.yardBody(.caption).bold())
-                    .foregroundStyle(Palette.inkBlue).accessibilityHidden(true)
+                    .foregroundStyle(Palette.sky).accessibilityHidden(true)
             }
             .frame(minHeight: 48).contentShape(Rectangle())
         }
@@ -188,8 +188,8 @@ struct AboutView: View {
                 .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
             }
             .background { SceneBackground(animated: false) }
-            .foregroundStyle(Palette.navy)
-            .toolbarBackground(Palette.cream, for: .navigationBar)
+            .foregroundStyle(Palette.cream)
+            .toolbarBackground(Palette.panel, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
             .navigationTitle("About").navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -200,7 +200,7 @@ struct AboutView: View {
                     Button("Done") { dismiss() }.font(.yardBody(.headline))
                 }
             }
-            .tint(Palette.inkBlue)
+            .tint(Palette.sky)
         }
     }
 }

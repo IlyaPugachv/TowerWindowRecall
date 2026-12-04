@@ -53,7 +53,7 @@ struct GameResultView: View {
                 }
                 actions.disabled(navigating || app.isNavigating)
             }
-            .font(.yardBody(.body)).foregroundStyle(Palette.navy)
+            .font(.yardBody(.body)).foregroundStyle(Palette.cream)
             .padding(22).frame(maxWidth: 480).frame(maxWidth: .infinity)
         }.rivetClipsTargets()
             .background(SceneBackground(district: result.pattern.difficultyBand))

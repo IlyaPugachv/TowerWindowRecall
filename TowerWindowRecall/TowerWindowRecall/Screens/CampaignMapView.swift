@@ -37,7 +37,7 @@ struct CampaignMapView: View {
         .background { SceneBackground(district: min(5, app.archive.floors / 6 + 1),
                                       paused: selectedLevel != nil || districtSummary != nil || app.session != nil) }
         .font(.yardBody(.body))
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .onAppear {
             if scrollPosition == nil {
                 let current = app.catalog?.level(app.archive.currentLevelID)?.districtID ?? "D01"
@@ -72,7 +72,7 @@ struct CampaignMapView: View {
                         .overlay { Image(systemName: districtSymbol(district.number)).font(.title3).foregroundStyle(Palette.navy) }
                         .accessibilityLabel("District complete")
                 } else if !typeSize.isAccessibilitySize {
-                    Image(decorative: String(format: "wr_background_%02d", district.number))
+                    Image(decorative: district.backgroundID)
                         .resizable().scaledToFill()
                         .frame(width: 88, height: 62, alignment: .bottom)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
@@ -104,6 +104,7 @@ struct CampaignMapView: View {
                     Image(decorative: "wr_ui_map_node").resizable().scaledToFit()
                     VStack(spacing: 0) {
                         Text("\(level.number)").font(.yardDisplay(.title3)).monospacedDigit()
+                            .foregroundStyle(Palette.navy)
                         Image(systemName: unlocked ? level.rule.symbol : "lock.fill")
                             .font(.yardBody(.caption)).foregroundStyle(unlocked ? Palette.inkBlue : Palette.navy)
                     }
@@ -119,7 +120,7 @@ struct CampaignMapView: View {
                             Image(decorative: "wr_ui_star").resizable().scaledToFit().frame(width: 16, height: 16)
                         } else {
                             Image(systemName: "star").font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Palette.navy.opacity(0.65)).frame(width: 16, height: 16)
+                                .foregroundStyle(Palette.cream.opacity(0.72)).frame(width: 16, height: 16)
                         }
                     }
                 }
@@ -131,8 +132,8 @@ struct CampaignMapView: View {
             .frame(maxWidth: .infinity)
             .background {
                 if current {
-                    RoundedRectangle(cornerRadius: 12).fill(Palette.gold.opacity(0.24))
-                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.inkBlue, lineWidth: 2) }
+                    RoundedRectangle(cornerRadius: 12).fill(Palette.gold.opacity(0.14))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.gold, lineWidth: 2) }
                 }
             }
             .contentShape(Rectangle())
@@ -173,8 +174,8 @@ struct CampaignMapView: View {
             .padding(14).frame(maxWidth: .infinity)
         }
         .font(.yardBody(.body))
-        .foregroundStyle(Palette.navy)
-        .presentationBackground(Palette.inkBlue)
+        .foregroundStyle(Palette.cream)
+        .presentationBackground(Palette.night)
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
 
@@ -201,8 +202,8 @@ struct CampaignMapView: View {
             .arcadePanel()
             .padding(14).frame(maxWidth: .infinity)
         }
-        .font(.yardBody(.body)).foregroundStyle(Palette.navy)
-        .presentationBackground(Palette.inkBlue)
+        .font(.yardBody(.body)).foregroundStyle(Palette.cream)
+        .presentationBackground(Palette.night)
         .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .onDisappear { Task { await app.markDistrictPresented(district.id) } }
     }

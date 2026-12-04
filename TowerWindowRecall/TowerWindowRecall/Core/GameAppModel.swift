@@ -8,7 +8,6 @@ final class GameAppModel {
     private(set) var archive = AppArchive()
     private(set) var session: GameSession?
     private(set) var loading = false
-    private(set) var loadStage = "Preparing your tower…"
     private(set) var loadError: String?
     private(set) var contentError = false
     var message: String?
@@ -30,7 +29,6 @@ final class GameAppModel {
         loading = true
         loadError = nil
         contentError = false
-        loadStage = "Checking game content…"
         await Task.yield()
         do {
             catalog = try ContentCatalog.load()
@@ -40,11 +38,9 @@ final class GameAppModel {
             loading = false
             return
         }
-        loadStage = "Loading your progress…"
         await Task.yield()
         do {
             archive = try await store.load()
-            loadStage = "Restoring your tower…"
             await restoreSession()
         } catch {
             if case ProgressStore.StoreError.newerVersion = error { loadError = error.localizedDescription }

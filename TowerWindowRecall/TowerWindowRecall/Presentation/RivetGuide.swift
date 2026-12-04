@@ -295,10 +295,10 @@ private struct RivetCard: View {
                 .rotationEffect(.degrees(reduceMotion || arrived ? 0 : -10), anchor: .bottom)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Rivet").font(.yardDisplay(.headline)).foregroundStyle(Palette.navy)
+                Text("Rivet").font(.yardDisplay(.headline)).foregroundStyle(Palette.cream)
                 Text(message)
                     .font(.yardBody(.subheadline))
-                    .foregroundStyle(Palette.navy)
+                    .foregroundStyle(Palette.cream)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -311,7 +311,7 @@ private struct RivetCard: View {
         HStack(spacing: 12) {
             Button(action: onSkip) {
                 Text("Skip tour")
-                    .foregroundStyle(Palette.navy)
+                    .foregroundStyle(Palette.cream)
                     .padding(.horizontal, 6).frame(minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityHint("Turns off all remaining Rivet tips")

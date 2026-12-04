@@ -48,14 +48,14 @@ struct YardInlinePicker<Choice: Hashable>: View {
             Text(title(choice))
                 .font(.yardBody(.subheadline))
                 .fontWeight(choice == selection ? .bold : .regular)
-                .foregroundStyle(Palette.navy)
+                .foregroundStyle(choice == selection ? Palette.navy : Palette.cream)
                 .padding(.horizontal, 6)
                 .frame(minWidth: 44, maxWidth: .infinity, minHeight: 44, alignment: typeSize.isAccessibilitySize ? .leading : .center)
                 .background {
                     if choice == selection {
                         let shape = RoundedRectangle(cornerRadius: 8)
-                        shape.fill(Palette.gold.opacity(0.45))
-                            .overlay { shape.strokeBorder(Palette.inkBlue.opacity(0.45), lineWidth: 1) }
+                        shape.fill(Palette.gold)
+                            .overlay { shape.strokeBorder(Palette.navy.opacity(0.55), lineWidth: 1) }
                             .padding(2)
                     }
                 }

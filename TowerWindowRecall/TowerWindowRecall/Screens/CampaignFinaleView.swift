@@ -66,7 +66,7 @@ struct CampaignFinaleView: View {
             }.font(.yardBody(.body)).padding(24).frame(maxWidth: 450).frame(maxWidth: .infinity)
         }
         .background { SceneBackground(district: 5, paused: app.session != nil) }
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
         .onAppear { beginFinale() }
         .onDisappear { finaleTask?.cancel(); AudioFeedback.shared.stopEffects() }
         .onChange(of: app.session == nil) { _, isVisible in
@@ -82,7 +82,7 @@ struct CampaignFinaleView: View {
     @ViewBuilder private var totals: some View {
         Text("Floors \(app.archive.floors)/30").font(.yardDisplay(.title2)).monospacedDigit()
         Label("Stars \(app.archive.stars)/90", systemImage: "star.fill")
-            .font(.yardDisplay(.title2)).monospacedDigit().foregroundStyle(Palette.inkBlue)
+            .font(.yardDisplay(.title2)).monospacedDigit().foregroundStyle(Palette.sky)
     }
 
     private func beginFinale() {

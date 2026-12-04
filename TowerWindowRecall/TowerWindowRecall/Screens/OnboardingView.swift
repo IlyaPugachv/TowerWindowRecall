@@ -21,16 +21,16 @@ struct OnboardingView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let compact = proxy.size.height < 760 || typeSize.isAccessibilitySize
-            VStack(spacing: compact ? 4 : 10) {
-                pageNavigation
+            let layout = SiteIntroLayout(height: proxy.size.height, largeText: typeSize.isAccessibilitySize)
+            VStack(spacing: layout.spacing) {
+                pageNavigation(layout: layout)
                 ScrollViewReader { reader in
                     ScrollView {
                         VStack(spacing: 0) {
                             Color.clear.frame(height: 0)
                                 .id("lesson-top")
                                 .accessibilityHidden(true)
-                            lessonContent(compact: compact)
+                            lessonContent(layout: layout)
                         }
                         .padding(.bottom, 5)
                     }
@@ -42,45 +42,54 @@ struct OnboardingView: View {
                 }
                 pageActions
             }
-            .padding(.horizontal, compact ? 18 : 24)
-            .padding(.top, 4)
-            .padding(.bottom, 8)
-            .frame(maxWidth: 480)
+            .padding(.horizontal, layout.sideInset)
+            .padding(.top, layout.topInset)
+            .padding(.bottom, layout.bottomInset)
+            .frame(maxWidth: SiteIntroLayout.maximumWidth)
             .frame(maxWidth: .infinity)
         }
         .background {
-            SceneBackground(district: 1, paused: page != 0 || scenePhase != .active || reduceMotion)
+            SceneBackground(paused: page != 0 || scenePhase != .active || reduceMotion,
+                            artwork: "wr_onboarding_site")
         }
-        .foregroundStyle(Palette.navy)
+        .foregroundStyle(Palette.cream)
     }
 
-    private var pageNavigation: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                if page == 0 {
-                    Color.clear.frame(width: 70, height: 44).accessibilityHidden(true)
-                } else {
-                    Button { changePage(page - 1) } label: {
-                        Label("Back", systemImage: "chevron.left")
-                            .frame(minWidth: 70, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
+    private func pageNavigation(layout: SiteIntroLayout) -> some View {
+        VStack(spacing: layout.controlSpacing) {
+            HStack(spacing: 8) {
+                Group {
+                    if page == 0 {
+                        Color.clear
+                            .frame(height: 44)
+                            .accessibilityHidden(true)
+                    } else {
+                        Button { changePage(page - 1) } label: {
+                            Label("Back", systemImage: "chevron.left")
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
                     }
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+
                 Text("\(page + 1) / \(lessons.count)")
                     .font(.yardDisplay(.headline).monospacedDigit())
                     .foregroundStyle(Palette.gold)
+                    .fixedSize()
                     .accessibilityLabel("Introduction, page \(page + 1) of \(lessons.count)")
-                Spacer(minLength: 0)
+
                 Button { finish() } label: {
                     Text(replay ? "Close" : "Skip")
-                        .frame(minWidth: 70, minHeight: 44, alignment: .trailing)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .trailing)
                         .contentShape(Rectangle())
                 }
+                .frame(maxWidth: .infinity)
             }
             .font(.yardBody(.subheadline).weight(.semibold))
             .buttonStyle(.plain)
             .foregroundStyle(Palette.cream)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
 
             HStack(spacing: 4) {
                 ForEach(lessons.indices, id: \.self) { index in
@@ -91,76 +100,81 @@ struct OnboardingView: View {
             }
             .accessibilityHidden(true)
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
-        .background(Palette.navy, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Palette.sky.opacity(0.6), lineWidth: 1.5)
-                .allowsHitTesting(false)
-        }
+        .padding(.horizontal, layout.cardInset)
+        .padding(.bottom, layout.controlSpacing)
+        .siteIntroRail()
     }
 
-    private func lessonContent(compact: Bool) -> some View {
-        VStack(alignment: .leading, spacing: compact ? 9 : 14) {
-            lessonHeading(compact: compact)
-
-            switch page {
-            case 0:
-                ConstructionVignette(animate: scenePhase == .active && !reduceMotion)
-                    .frame(height: compact ? 210 : 300)
-            case 1:
-                lessonSheet(compact) {
-                    FacadeBoard(pattern: Pattern(rule: .recall, grid: .small, targetCells: [3, 11]),
-                                presentation: .original)
-                        .frame(height: compact ? 237 : 276)
-                }
-            case 2:
-                lessonSheet(compact) {
-                    SequenceRoutePreview(compact: compact)
-                        .frame(height: compact ? 220 : 276)
-                }
-            case 3:
-                lessonSheet(compact) {
-                    FocusWorkedExample(compact: compact)
-                }
-            default:
-                closingLesson(compact: compact)
+    private func lessonContent(layout: SiteIntroLayout) -> some View {
+        VStack(alignment: .leading, spacing: layout.spacing) {
+            lessonHeading(layout: layout)
+            if page != 0 {
+                lessonIllustration(layout: layout)
+                    .frame(maxWidth: .infinity, minHeight: layout.stageHeight, alignment: .top)
             }
 
             if let message = app.message {
-                Text(message).font(.yardBody(.caption))
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
-                    .frame(maxWidth: .infinity)
-                    .arcadePanel()
+                lessonSheet(layout) {
+                    Text(message).font(.yardBody(.caption))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .id(page)
         .transition(lessonTransition)
     }
 
-    private func lessonHeading(compact: Bool) -> some View {
-        let lesson = lessons[page]
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(lesson.title)
-                .font(.yardDisplay(compact ? .title : .largeTitle))
-                .accessibilityAddTraits(.isHeader)
-            Text(lesson.instructions)
-                .font(.yardBody(compact ? .callout : .body))
-                .lineSpacing(2)
+    @ViewBuilder private func lessonIllustration(layout: SiteIntroLayout) -> some View {
+        let boardHeight = layout.stageHeight - layout.cardInset * 2
+        switch page {
+        case 1:
+            lessonSheet(layout) {
+                FacadeBoard(pattern: Pattern(rule: .recall, grid: .small, targetCells: [3, 11]),
+                            presentation: .original)
+                    .frame(height: boardHeight)
+            }
+        case 2:
+            lessonSheet(layout) {
+                SequenceRoutePreview(compact: layout.compact)
+                    .frame(height: boardHeight)
+            }
+        case 3:
+            lessonSheet(layout) {
+                FocusWorkedExample(compact: layout.compact)
+                    .frame(minHeight: boardHeight)
+            }
+        default:
+            closingLesson(layout: layout)
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, compact ? 14 : 18)
-        .padding(.vertical, compact ? 9 : 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func lessonHeading(layout: SiteIntroLayout) -> some View {
+        // Fit the tallest heading so the example starts on the same baseline on every page.
+        ZStack(alignment: .topLeading) {
+            ForEach(lessons.indices, id: \.self) { index in
+                let lesson = lessons[index]
+                VStack(alignment: .leading, spacing: layout.controlSpacing) {
+                    Text(lesson.title)
+                        .font(.yardDisplay(layout.compact ? .title : .largeTitle))
+                        .accessibilityAddTraits(.isHeader)
+                    Text(lesson.instructions)
+                        .font(.yardBody(.body))
+                        .lineSpacing(2)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(index == page ? 1 : 0)
+                .accessibilityHidden(index != page)
+            }
+        }
+        .padding(layout.cardInset)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .arcadePanel()
     }
 
-    private func lessonSheet<Content: View>(_ compact: Bool, @ViewBuilder content: () -> Content) -> some View {
+    private func lessonSheet<Content: View>(_ layout: SiteIntroLayout, @ViewBuilder content: () -> Content) -> some View {
         content()
-            .padding(compact ? 12 : 16)
+            .padding(layout.cardInset)
             .frame(maxWidth: .infinity)
             .arcadePanel()
     }
@@ -196,12 +210,11 @@ struct OnboardingView: View {
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .disabled(finished)
-        .padding(.top, 6)
     }
 
-    private func closingLesson(compact: Bool) -> some View {
-        lessonSheet(compact) {
-            VStack(alignment: .leading, spacing: 12) {
+    private func closingLesson(layout: SiteIntroLayout) -> some View {
+        lessonSheet(layout) {
+            VStack(alignment: .leading, spacing: layout.spacing) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Stability").accessibilityHidden(true)
@@ -222,7 +235,7 @@ struct OnboardingView: View {
 
                 Divider()
 
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: layout.controlSpacing) {
                     Label("Campaign · 30 levels", systemImage: "building.2.fill")
                     Label("Practice · Choose a rule and learn at your own pace", systemImage: "slider.horizontal.3")
                     Label("Endless · Unlocks after Level 6", systemImage: "lock.fill")
@@ -230,6 +243,7 @@ struct OnboardingView: View {
                 .font(.yardBody(.callout))
                 .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(minHeight: layout.stageHeight - layout.cardInset * 2, alignment: .topLeading)
         }
     }
 

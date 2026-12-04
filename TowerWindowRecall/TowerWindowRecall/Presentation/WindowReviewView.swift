@@ -12,7 +12,7 @@ struct WindowReviewView: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(result.rule.title).font(.yardDisplay(.title)).accessibilityAddTraits(.isHeader)
                             Text("\(result.roundedAccuracy)% accuracy").font(.yardDisplay(.title2)).monospacedDigit()
-                                .foregroundStyle(Palette.inkBlue)
+                                .foregroundStyle(Palette.sky)
                             Text(result.pattern.guided ? "Guided Study" : "Standard Study").font(.yardBody(.subheadline))
                         }
                         Spacer(minLength: 0)
@@ -23,11 +23,11 @@ struct WindowReviewView: View {
                 if result.rule == .sequence { sequenceReview }
                 else { setReview }
             }
-            .font(.yardBody(.body)).foregroundStyle(Palette.navy)
+            .font(.yardBody(.body)).foregroundStyle(Palette.cream)
             .padding(20).frame(maxWidth: 480).frame(maxWidth: .infinity)
         }.background(SceneBackground(district: result.pattern.difficultyBand))
             .navigationTitle("Window Review").navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(Palette.cream, for: .navigationBar)
+            .toolbarBackground(Palette.panel, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
     }
     private var boardHeight: CGFloat { CGFloat(result.pattern.grid.rows) * 52 + 30 }
@@ -53,7 +53,7 @@ struct WindowReviewView: View {
     }
     private func reviewBoard(title: String, presentation: FacadePresentation, selection: [Int], highlight: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.yardDisplay(.title2)).foregroundStyle(Palette.navy)
+            Text(title).font(.yardDisplay(.title2)).foregroundStyle(Palette.cream)
                 .padding(.horizontal, 14).padding(.vertical, 4)
                 .arcadePanel()
                 .accessibilityAddTraits(.isHeader)
@@ -84,13 +84,13 @@ struct WindowReviewView: View {
                                 }
                                 Spacer(minLength: 0)
                             }.font(.yardBody(.subheadline)).padding(10).frame(maxWidth: .infinity, alignment: .leading)
-                                .background(selectedStep == index ? Palette.gold.opacity(0.38) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                                .background(selectedStep == index ? Palette.gold.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.navy, lineWidth: 1.5)
+                                    RoundedRectangle(cornerRadius: 10).strokeBorder(Palette.gold, lineWidth: 1.5)
                                         .opacity(selectedStep == index ? 1 : 0)
                                 }
                                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selectedStep)
-                                .foregroundStyle(Palette.navy)
+                                .foregroundStyle(Palette.cream)
                         }.buttonStyle(.plain)
                             .accessibilityAddTraits(selectedStep == index ? .isSelected : [])
                     }

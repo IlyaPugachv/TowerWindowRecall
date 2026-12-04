@@ -119,7 +119,7 @@ struct GameplayView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 16).padding(.vertical, 8)
                 .frame(maxWidth: 430).frame(maxWidth: .infinity)
-                .background(Palette.cream)
+                .background(Palette.panel)
         }
     }
 
@@ -152,9 +152,9 @@ struct GameplayView: View {
 
     @ViewBuilder private var sessionNotice: some View {
         if let message = session.message, message != "Sequence full. Undo to change.", message != stageTitle {
-            Text(message).font(.yardBody(.caption)).foregroundStyle(Palette.navy).multilineTextAlignment(.center)
+            Text(message).font(.yardBody(.caption)).foregroundStyle(Palette.cream).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(6).frame(maxWidth: .infinity).background(Palette.cream, in: RoundedRectangle(cornerRadius: 8))
+                .padding(6).frame(maxWidth: .infinity).background(Palette.panel, in: RoundedRectangle(cornerRadius: 8))
         }
     }
 
@@ -196,11 +196,11 @@ struct GameplayView: View {
             Spacer(minLength: 0)
             if !typeSize.isAccessibilitySize {
                 if let stability = session.stability { StabilityMeter(value: stability).padding(6).background(Palette.navy, in: Capsule()) }
-                else { Image(systemName: pattern.rule.symbol).font(.title3).foregroundStyle(Palette.inkBlue).accessibilityHidden(true) }
+                else { Image(systemName: pattern.rule.symbol).font(.title3).foregroundStyle(Palette.sky).accessibilityHidden(true) }
             }
-        }.foregroundStyle(Palette.navy).frame(minHeight: 44)
+        }.foregroundStyle(Palette.cream).frame(minHeight: 44)
             .padding(.trailing, 8).padding(.vertical, typeSize.isAccessibilitySize ? 8 : 0)
-            .overlay(alignment: .bottom) { Rectangle().fill(Palette.blue.opacity(0.35)).frame(height: 1) }
+            .overlay(alignment: .bottom) { Rectangle().fill(Palette.sky.opacity(0.35)).frame(height: 1) }
     }
     private var stageHeader: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -219,7 +219,7 @@ struct GameplayView: View {
                         stageStatus
                     }
                 }
-                if studying && !pattern.guided { ProgressView(value: session.studyProgress).tint(Palette.blue).accessibilityHidden(true) }
+                if studying && !pattern.guided { ProgressView(value: session.studyProgress).tint(Palette.sky).accessibilityHidden(true) }
                 else if session.phase == .ready { Text(pattern.rule == .focus ? "Remember gold circles" : pattern.rule.instruction).font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading) }
                 else if recalling && pattern.rule == .sequence {
                     Text(inputCount == pattern.signalCount ? "Sequence full. Undo to change." : "Enter \(pattern.signalCount) steps to check.").font(.yardBody(.caption)).frame(maxWidth: .infinity, alignment: .leading)
@@ -228,7 +228,7 @@ struct GameplayView: View {
         }.lineLimit(typeSize.isAccessibilitySize ? nil : 1)
             .minimumScaleFactor(typeSize.isAccessibilitySize ? 1 : 0.7)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(Palette.navy).padding(.horizontal, 4).padding(.vertical, 6)
+            .foregroundStyle(Palette.cream).padding(.horizontal, 4).padding(.vertical, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
     @ViewBuilder private var stageStatus: some View {
@@ -261,9 +261,9 @@ struct GameplayView: View {
                         Text("\(index + 1) · \(pattern.grid.shortCoordinate(cell))").font(.system(size: sequenceTextSize, weight: .bold)).monospacedDigit()
                             .fixedSize(horizontal: true, vertical: true)
                             .padding(.horizontal, 9).padding(.vertical, 6)
-                            .foregroundStyle(Palette.navy)
-                            .background(Palette.cream, in: RoundedRectangle(cornerRadius: 8))
-                            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.navy, lineWidth: 1.5) }
+                            .foregroundStyle(Palette.cream)
+                            .background(Palette.panel, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(Palette.sky.opacity(0.55), lineWidth: 1.5) }
                             .id(index)
                             .accessibilityLabel("Step \(index + 1), \(pattern.grid.coordinate(cell))")
                             .transition(.opacity.combined(with: .offset(x: 5)))
@@ -355,9 +355,9 @@ struct GameplayView: View {
                         }
                     }
                     .padding(inset)
-                    .background(Palette.cream)
+                    .background(Palette.panel)
                 }
-                .foregroundStyle(Palette.navy)
+                .foregroundStyle(Palette.cream)
                 .clipShape(panel)
                 .arcadePanel()
                 .offset(y: pauseCardEntered || reduceMotion ? 0 : 10)
@@ -378,30 +378,19 @@ struct GameplayView: View {
     }
 
     private func pauseHeading(compact: Bool, inset: CGFloat) -> some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Site Paused")
-                    .font(.yardDisplay(.largeTitle))
-                    .foregroundStyle(Palette.navy)
-                    .accessibilityAddTraits(.isHeader)
-                Text("\(session.mode.title) · \(pattern.rule.shortTitle)")
-                    .font(.yardBody(.subheadline).weight(.semibold))
-                    .foregroundStyle(Palette.inkBlue)
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if !typeSize.isAccessibilitySize {
-                Image(decorative: "wr_onboarding_build")
-                    .resizable().scaledToFit()
-                    .frame(width: compact ? 68 : 82, height: compact ? 68 : 82)
-            }
+        VStack(alignment: .leading, spacing: 5) {
+            Text("Site Paused")
+                .font(.yardDisplay(.largeTitle))
+                .accessibilityAddTraits(.isHeader)
+            Text("\(session.mode.title) · \(pattern.rule.shortTitle)")
+                .font(.yardBody(.subheadline).weight(.semibold))
+                .foregroundStyle(Palette.sky)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, inset)
         .padding(.vertical, compact ? 14 : 18)
-        .background(Palette.cream)
-        .overlay(alignment: .bottom) {
-            Capsule().fill(Palette.gold).frame(height: 3).padding(.horizontal, inset)
-        }
+        .background(Palette.panelTop)
     }
 
     private var pauseSettings: some View {
@@ -456,12 +445,12 @@ struct GameplayView: View {
             HStack(spacing: 10) {
                 Image(systemName: symbol)
                     .frame(width: 22)
-                    .foregroundStyle(Palette.inkBlue)
+                    .foregroundStyle(Palette.sky)
                     .accessibilityHidden(true)
                 Text(title).font(.yardBody(.body).weight(.medium))
             }
         }
-        .tint(Palette.blue)
+        .tint(Palette.sky)
         .frame(minHeight: 48)
     }
     private func mark(_ index: Int) {

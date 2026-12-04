@@ -107,6 +107,10 @@ struct DistrictDefinition: Codable, Identifiable, Sendable {
     let facadeAssetID: String
     let backgroundID: String
     var number: Int { Int(id.dropFirst()) ?? 1 }
+
+    static func backgroundAssetID(for number: Int) -> String {
+        number == 1 ? "wr_tower_city" : String(format: "wr_background_%02d", number)
+    }
 }
 
 enum SequenceTempo: String, Codable, CaseIterable, Identifiable, Sendable {
