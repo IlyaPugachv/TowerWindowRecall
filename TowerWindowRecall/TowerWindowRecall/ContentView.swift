@@ -8,6 +8,7 @@ struct ContentView: View {
     private static let minimumLoadingDuration: Duration = .seconds(2.5)
 
     let keeper: TowerKeeper
+    @Binding var guideFinished: Bool
     @State private var destination: URL?
     @State private var app = GameAppModel()
     @State private var path: [AppRoute] = []
@@ -24,6 +25,8 @@ struct ContentView: View {
                     .transition(.opacity)
             } else if app.loading || !resourcesReady || app.loadError != nil {
                 loadingView.transition(.opacity)
+            } else if !guideFinished {
+                TowerGuideSheet { guideFinished = true }
             } else if !app.archive.onboardingCompleted {
                 OnboardingView(app: app) { path = [] }
                     .transition(.opacity)
