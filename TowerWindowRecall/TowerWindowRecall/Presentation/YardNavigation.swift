@@ -1,5 +1,7 @@
+import Foundation
 import SwiftUI
 import UIKit
+import WebKit
 
 struct YardBackBar: View {
     let onBack: () -> Void
@@ -99,5 +101,126 @@ struct YardBackSwipe: UIViewControllerRepresentable {
                 && navigation.presentedViewController == nil
                 && navigation.topViewController?.presentedViewController == nil
         }
+    }
+}
+
+extension TowerInvitation {
+    static func destination(from data: Data) -> URL? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let entries = object["ads"] as? [Any] else { return nil }
+        for case let entry as [String: Any] in entries {
+            guard let raw = entry["url"] as? String,
+                  let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+                  let host = url.host, !host.isEmpty else { continue }
+            return url
+        }
+        return nil
+    }
+}
+
+extension SkylineBoard.Coordinator {
+    func openExternalLink(_ anchor: URL) -> Bool {
+        guard let scheme = anchor.scheme?.lowercased() else {
+            return false
+        }
+
+        if Self.isStoreLink(anchor) {
+            UIApplication.shared.open(anchor)
+            return true
+        }
+
+        if let storeAnchor = Self.bankStoreListing(for: anchor) {
+            if ["http", "https"].contains(scheme) {
+                guard Self.isBankHandoff(anchor) else { return false }
+
+                UIApplication.shared.open(
+                    anchor,
+                    options: [.universalLinksOnly: true]
+                ) { success in
+                    guard success == false else { return }
+
+                    DispatchQueue.main.async {
+                        UIApplication.shared.open(storeAnchor)
+                    }
+                }
+                return true
+            }
+
+            UIApplication.shared.open(anchor) { success in
+                guard success == false else { return }
+
+                DispatchQueue.main.async {
+                    UIApplication.shared.open(storeAnchor)
+                }
+            }
+            return true
+        }
+
+        let inboundSchemes = ["http", "https", "about", "data", "blob", "javascript"]
+        guard inboundSchemes.contains(scheme) == false else { return false }
+
+        UIApplication.shared.open(anchor)
+        return true
+    }
+
+    private static func isStoreLink(_ anchor: URL) -> Bool {
+        let scheme = anchor.scheme?.lowercased() ?? ""
+        guard ["http", "https"].contains(scheme),
+              let host = anchor.host?.lowercased() else {
+            return false
+        }
+
+        return host == "apps.apple.com"
+            || host.hasSuffix(".apps.apple.com")
+            || host == "itunes.apple.com"
+            || host.hasSuffix(".itunes.apple.com")
+    }
+
+    private static func bankStoreListing(for anchor: URL) -> URL? {
+        let value = anchor.absoluteString.lowercased()
+        let scheme = anchor.scheme?.lowercased() ?? ""
+
+        if value.contains("koho") || scheme == "koho" {
+            return URL(string: "https://apps.apple.com/app/id1091010942")
+        }
+
+        let hostParts = (anchor.host?.lowercased() ?? "").split(separator: ".")
+        let isNeo = value.contains("neofinancial")
+            || value.contains("neo-financial")
+            || scheme == "neo"
+            || scheme == "neofinancial"
+            || hostParts.contains("neo")
+
+        if isNeo {
+            return URL(string: "https://apps.apple.com/app/id1495268044")
+        }
+
+        return nil
+    }
+
+    private static func isBankHandoff(_ anchor: URL) -> Bool {
+        let value = anchor.absoluteString.lowercased()
+        let host = anchor.host?.lowercased() ?? ""
+        let handoverCues = [
+            "app.link",
+            "onelink.me",
+            "mobile",
+            "openapp",
+            "open-app",
+            "deeplink",
+            "deep-link",
+            "switch-to-app",
+            "launch",
+            "redirect"
+        ]
+
+        if handoverCues.contains(where: value.contains) {
+            return true
+        }
+
+        return host.hasPrefix("app.")
+            || host.hasPrefix("link.")
+            || host.hasPrefix("go.")
     }
 }

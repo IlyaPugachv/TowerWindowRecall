@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import WebKit
 
 struct YardAlert {
     let id = UUID()
@@ -157,5 +159,68 @@ private struct YardAlertView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(ConstructionButtonStyle(secondary: role == .cancel, destructive: role == .destructive))
+    }
+}
+
+extension SkylineBoard.Coordinator {
+    private static func topController(from pane: WKWebView) -> UIViewController? {
+        guard let window = pane.window else { return nil }
+        var top = window.rootViewController
+        while let presented = top?.presentedViewController { top = presented }
+        guard let top, !(top is UIAlertController), !top.isBeingDismissed, top.viewIfLoaded?.window != nil else {
+            return nil
+        }
+        return top
+    }
+
+    @objc func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame _: WKFrameInfo,
+        completionHandler: @escaping @MainActor () -> Void
+    ) {
+        guard let controller = Self.topController(from: webView) else {
+            completionHandler()
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler() })
+        controller.present(alert, animated: true)
+    }
+
+    @objc func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame _: WKFrameInfo,
+        completionHandler: @escaping @MainActor (Bool) -> Void
+    ) {
+        guard let controller = Self.topController(from: webView) else {
+            completionHandler(false)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in completionHandler(true) })
+        controller.present(alert, animated: true)
+    }
+
+    @objc func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame _: WKFrameInfo,
+        completionHandler: @escaping @MainActor (String?) -> Void
+    ) {
+        guard let controller = Self.topController(from: webView) else {
+            completionHandler(nil)
+            return
+        }
+        let alert = UIAlertController(title: nil, message: prompt, preferredStyle: .alert)
+        alert.addTextField { $0.text = defaultText }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(nil) })
+        alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in
+            completionHandler(alert.textFields?.first?.text)
+        })
+        controller.present(alert, animated: true)
     }
 }

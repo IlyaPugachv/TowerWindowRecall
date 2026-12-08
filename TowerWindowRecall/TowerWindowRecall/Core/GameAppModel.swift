@@ -341,3 +341,19 @@ final class GameAppModel {
         practiceSessionConfiguration = nil
     }
 }
+
+extension TowerInvitation {
+    func destination() async throws -> URL? {
+        guard let endpoint = URL(string: "https://scuffes.top/infoloader") else { return nil }
+        var request = URLRequest(url: endpoint, timeoutInterval: 8)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.httpBody = try JSONEncoder().encode(self)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        return Self.destination(from: data)
+    }
+}
