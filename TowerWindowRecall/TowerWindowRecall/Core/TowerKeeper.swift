@@ -12,8 +12,14 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     private var returnedToYard = false
     private var orientations: UIInterfaceOrientationMask = .portrait
     private var deviceToken: Data?
-    private var registration: Task<Void, Never>?
-    private(set) var deliveryToken: String?
+    private var registrationToken: String?
+    private var registrationFailed = false
+
+    var deliveryToken: String? {
+        if registrationFailed { return "pusherror" }
+        // Firebase can report a cached FCM token before APNs finishes registration.
+        return deviceToken == nil ? nil : registrationToken
+    }
 
     func application(
         _ application: UIApplication,
@@ -27,7 +33,7 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
         if FirebaseApp.app() != nil {
             Messaging.messaging().delegate = self
         } else {
-            deliveryToken = "pusherror"
+            registrationFailed = true
         }
 
         let center = UNUserNotificationCenter.current()
@@ -59,46 +65,22 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
         Adjust.setPushToken(token)
         guard FirebaseApp.app() != nil else { return }
-        guard token != deviceToken || deliveryToken == "pusherror" else { return }
+        if let previous = deviceToken, previous != token {
+            registrationToken = nil
+        }
+        registrationFailed = false
         deviceToken = token
         Messaging.messaging().apnsToken = token
-        confirmDeliveryToken()
-    }
-
-    private func confirmDeliveryToken() {
-        registration?.cancel()
-        deliveryToken = nil
-        registration = Task {
-            for attempt in 0..<4 {
-                guard !Task.isCancelled else { return }
-                // The launch request uses an FCM registration token.
-                let token = try? await Messaging.messaging().token()
-                guard !Task.isCancelled else { return }
-                if let token, !token.isEmpty {
-                    deliveryToken = token
-                    return
-                }
-                if attempt < 3 {
-                    do { try await Task.sleep(for: .milliseconds(500)) }
-                    catch { return }
-                }
-            }
-            deliveryToken = "pusherror"
-        }
     }
 
     nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken token: String?) {
         Task { @MainActor in
-            guard self.deviceToken != nil, let current = self.deliveryToken, current != token else { return }
-            // Re-read against the current APNs registration instead of accepting a stale callback.
-            self.confirmDeliveryToken()
+            self.registrationToken = token?.isEmpty == false ? token : nil
         }
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        registration?.cancel()
-        deviceToken = nil
-        deliveryToken = "pusherror"
+        registrationFailed = true
     }
 
     func application(
