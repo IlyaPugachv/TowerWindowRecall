@@ -38,7 +38,6 @@ struct PatternGenerator {
                 }
             } else {
                 let shuffled = (0..<grid.cellCount).shuffled()
-                // A shuffled ordered sample is a uniform subset and uniform partition into targets/distractors.
                 pattern.targetCells = Array(shuffled.prefix(targetCount)).sorted()
                 if rule == .focus { pattern.distractorCells = Array(shuffled.dropFirst(targetCount).prefix(distractorCount)).sorted() }
             }
@@ -52,7 +51,6 @@ struct PatternGenerator {
                 return candidate
             }
         }
-        // Bounded deterministic fallback. Only one legal index changes; never silently accept a repeat.
         if rule == .sequence {
             for position in candidate.sequence.indices {
                 for replacement in 0..<grid.cellCount {
@@ -72,7 +70,6 @@ struct PatternGenerator {
                        previous.map({ !changed.sameSignals(as: $0) }) ?? true { return changed }
                 }
             }
-            // Focus may fill the facade; exchanging a target and distractor is still a valid different partition.
             if rule == .focus, let target = candidate.targetCells.first, let distractor = candidate.distractorCells.first {
                 candidate.targetCells[0] = distractor
                 candidate.distractorCells[0] = target
@@ -102,7 +99,6 @@ struct PatternGenerator {
 }
 
 struct AttemptEvaluator {
-    // Evaluation has no storage, randomness, audio, animation, or clock side effects.
     static func evaluate(_ draft: RoundDraft, date: Date, contentVersion: String) -> AttemptResult {
         let pattern = draft.pattern
         let answer = draft.answer

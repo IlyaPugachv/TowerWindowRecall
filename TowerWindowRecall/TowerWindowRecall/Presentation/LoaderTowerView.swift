@@ -43,7 +43,6 @@ struct LoaderTowerPlayback {
     }
 }
 
-/// A looping construction scene driven independently of resource loading.
 struct LoaderTowerView: View {
     static let designSize = CGSize(width: 320, height: 354)
 
@@ -87,7 +86,6 @@ struct LoaderTowerView: View {
         let floorX = anchor.x + CGFloat(sin(progress * .pi * 2) * (1 - progress) * 10)
         let floorY = mix(liftY(index), landingY(index), by: progress * progress)
         let loadedHookY = floorY - slingHeight
-        // After the last delivery, keep the hook above the roof until the tower fades.
         let nextLift = liftY(min(index + 1, floorCount - 1)) - slingHeight
         let returnY = mix(loadedHookY, nextLift, by: ease(settle))
         let hook = CGPoint(x: floorX, y: mix(returnY, liftY(0) - slingHeight, by: ease(resetProgress)))

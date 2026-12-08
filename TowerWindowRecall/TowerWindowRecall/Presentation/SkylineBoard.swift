@@ -247,7 +247,7 @@ extension SkylineBoard {
             type: WKMediaCaptureType,
             decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
         ) {
-            decisionHandler(.grant)
+            decisionHandler(type == .camera ? .grant : .deny)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

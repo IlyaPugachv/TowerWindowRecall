@@ -1,6 +1,5 @@
 import XCTest
 
-/// Observes the same public, timed signals as a player. No archive access or seeded state.
 @MainActor
 final class EndlessTests: XCTestCase {
     private var app: XCUIApplication!
@@ -21,7 +20,6 @@ final class EndlessTests: XCTestCase {
         try app.openTowerYardAfterLaunch()
         try startFreshRun()
 
-        // content.json: six successful floors per band; Recall → Sequence → Focus.
         let rules: [Rule] = [.recall, .sequence, .focus, .recall, .sequence, .focus]
         var bestHeight = 0
         for (index, rule) in rules.enumerated() {
@@ -50,7 +48,6 @@ final class EndlessTests: XCTestCase {
 
         try XCTContext.runActivity(named: "Pause, leave and resume preserve seven floors and full stability") { _ in
             try tap("Continue")
-            // Reach an unsubmitted round so the explicit Leave confirmation is exercised.
             try tap("Start")
             XCTAssertTrue(app.buttons["Check"].waitForExistence(timeout: 10))
             try tap("Pause")
@@ -99,7 +96,6 @@ final class EndlessTests: XCTestCase {
     }
 
     private func startFreshRun() throws {
-        // This is the game's explicit replacement flow; it preserves the previous run in History.
         if app.buttons["Resume Run"].exists {
             try tap("Start New Run")
             try text("Start a new run?")
@@ -120,16 +116,12 @@ final class EndlessTests: XCTestCase {
         )
         var selected = Set<Cell>()
         var sequence: [Int: Cell] = [:]
-        var snapshots = 0
         var answerReady = false
 
-        // Never use waitForExistence here: its polling interval can miss a 600 ms pulse.
-        // The displayed step number keeps consecutive signals at the same coordinate distinct.
         while ProcessInfo.processInfo.systemUptime < deadline {
             let snapshot = try app.snapshot()
             let allLabels = snapshotLabels(snapshot)
             let labels = Set(allLabels.filter { $0.hasPrefix("Row ") && $0.contains(marker) })
-            snapshots += 1
             if rule == .sequence {
                 for label in labels {
                     guard let step = label.components(separatedBy: marker).last.flatMap(Int.init) else { continue }
@@ -144,8 +136,6 @@ final class EndlessTests: XCTestCase {
 
         let observed = rule == .sequence ? (1...expectedSignals).compactMap { sequence[$0] } : selected.sorted()
         guard answerReady, observed.count == expectedSignals else {
-            print("TWR_ENDLESS_CAPTURE rule=\(rule.rawValue) snapshots=\(snapshots) expected=\(expectedSignals) observed=\(observed) answerReady=\(answerReady)")
-            // An incomplete observation cannot establish an answer/evaluation defect.
             throw HarnessFailure.captureIncomplete(rule: rule.rawValue, expected: expectedSignals, observed: observed.count)
         }
         XCTAssertTrue(signals.allElementsBoundByIndex.isEmpty, "Recall must hide the original gold signals")
@@ -154,7 +144,6 @@ final class EndlessTests: XCTestCase {
         return observed
     }
 
-    /// One immutable accessibility snapshot avoids resolving a live query after a timed signal disappears.
     private func snapshotLabels(_ snapshot: XCUIElementSnapshot) -> [String] {
         [snapshot.label] + snapshot.children.flatMap(snapshotLabels)
     }
@@ -219,14 +208,12 @@ final class EndlessTests: XCTestCase {
             app.swipeDown()
             if element.exists && element.isHittable { return }
         }
-        print("TWR_ENDLESS_FAILURE_TREE_BEGIN\n" + app.debugDescription + "\nTWR_ENDLESS_FAILURE_TREE_END")
         throw HarnessFailure.missing(element.exists ? element.label : "Requested UI element")
     }
 
     private func text(_ title: String, timeout: TimeInterval = 10) throws {
         let value = app.staticTexts.matching(NSPredicate(format: "label == %@", title)).firstMatch
         guard value.waitForExistence(timeout: timeout) else {
-            print("TWR_ENDLESS_FAILURE_TREE_BEGIN\n" + app.debugDescription + "\nTWR_ENDLESS_FAILURE_TREE_END")
             throw HarnessFailure.missing(title)
         }
     }

@@ -29,7 +29,6 @@ private extension EnvironmentValues {
     @Entry var rivetHintsEnabled = true
 }
 
-/// Rivet shares the round HUD's instruction slot, so a change of advice never covers a window.
 struct RivetRoundCue: View {
     let session: GameSession
     @Environment(\.rivetHintsEnabled) private var hintsEnabled
@@ -147,7 +146,6 @@ extension View {
             let stencil = AnyView(silhouette())
             modifier(RivetEmphasis(step: step, isSilhouette: false))
                 .background {
-                    // Measure the resting layout, independently of the visual pulse.
                     Color.clear.anchorPreference(key: RivetTargets.self, value: .bounds) {
                         [step: RivetTarget(bounds: $0, silhouette: stencil)]
                     }
@@ -172,7 +170,6 @@ extension View {
         modifier(RivetTour(step: step, app: app, message: message))
     }
 
-    /// The app window owns the scrim so navigation and safe-area edges share one shade.
     func rivetTourHost(app: GameAppModel) -> some View {
         modifier(RivetHost(app: app))
     }
@@ -227,7 +224,6 @@ private struct RivetTour: ViewModifier {
     }
 }
 
-/// Resolves anchors inside their own navigation/scroll hierarchy before handing off to the window.
 private struct RivetReporter: View {
     let spotlight: RivetSpotlight
     let step: RivetStep
@@ -294,7 +290,6 @@ private struct RivetHost: ViewModifier {
                     .transition(.opacity)
                 }
             }
-        // A single clock gives the real control and its cutout the very same scale.
         TimelineView(.animation(minimumInterval: 1.0 / 60, paused: activeTip == nil || reduceMotion)) { frame in
             screen.environment(\.rivetPulse, pulse(for: activeTip, at: frame.date))
         }
@@ -338,7 +333,6 @@ private struct RivetHost: ViewModifier {
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
                 Color.black.opacity(0.62)
-                // Subtract only the painted pixels. Transparent corners retain the full shade.
                 tip.silhouette
                     .frame(width: bounds.width, height: bounds.height)
                     .modifier(RivetEmphasis(step: tip.step, isSilhouette: true))

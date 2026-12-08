@@ -1,7 +1,6 @@
 import AVFoundation
 import UIKit
 
-/// Audio and haptics are driven by accepted actions, never by view recomputation.
 @MainActor
 final class AudioFeedback {
     static let shared = AudioFeedback()
@@ -68,7 +67,6 @@ final class AudioFeedback {
         playback.configure(soundEnabled: settings.soundEffects, musicEnabled: settings.music)
     }
     func play(_ event: Event) {
-        // Do not queue taps made during loading for playback after preparation.
         guard prepared, active, !interrupted else { return }
         playback.play(event.rawValue)
     }
@@ -145,7 +143,6 @@ final class AudioFeedback {
     func suspend() { playback.suspend() }
 }
 
-/// One continuous loop changes intensity with the round instead of restarting.
 private enum MusicContext: Sendable {
     case yard, study, recall, paused
 
@@ -168,9 +165,6 @@ private enum MusicContext: Sendable {
     }
 }
 
-/// AVAudioSession and AVAudioPlayer may synchronously acquire/release audio hardware.
-/// All mutable state and every player access are confined to this serial queue;
-/// only Sendable values cross it. UIKit feedback remains in the MainActor facade.
 private final class AudioPlayback: @unchecked Sendable {
     private let queue = DispatchQueue(label: "TowerWindowRecall.audio", qos: .userInitiated)
     private var prepared = false

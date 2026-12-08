@@ -1,7 +1,5 @@
 import XCTest
 
-/// Media runs use the progress earned in the campaign pass and only public game controls.
-/// The host captures the brief loading screen and records the walkthrough on the same simulator.
 @MainActor
 final class StoreMediaTests: XCTestCase {
     private let app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
@@ -25,7 +23,6 @@ final class StoreMediaTests: XCTestCase {
         executionTimeAllowance = 360
         app.launch()
         try app.openTowerYardAfterLaunch()
-        // A saved result is presented above an already constructed Home during cold launch.
         try linger(0.65)
         if button("Review").exists && button("Map").exists {
             try tap("Map")
@@ -78,7 +75,6 @@ final class StoreMediaTests: XCTestCase {
         try tap("Back")
     }
 
-    /// The host starts capture and cold-launches the installed game before acknowledging this flag.
     func testReviewWalkthrough() throws {
         executionTimeAllowance = 240
         let flags = FileManager.default.temporaryDirectory
@@ -158,7 +154,6 @@ final class StoreMediaTests: XCTestCase {
         try tap("Campaign")
         try closeDistrictAward()
         let node = button("Level 24, Amber Terrace, Signal Focus")
-        // A late-game save usually opens at district five. This district is immediately above it.
         for _ in 0..<7 {
             if node.exists && node.isHittable { break }
             app.swipeDown()

@@ -22,8 +22,7 @@ final class VoiceOverTests: XCTestCase {
         try requireVoiceOverInitiallyOff()
         try app.openTowerYardAfterLaunch()
         try XCTContext.runActivity(named: "Tower Yard: hit regions, descriptions and traits") { _ in
-            try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait]) { issue in
-                print("TWR_AUDIT: \(issue.compactDescription) — \(issue.detailedDescription)\n\(issue.element?.debugDescription ?? "No element")")
+            try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait]) { _ in
                 return false
             }
         }
@@ -57,8 +56,6 @@ final class VoiceOverTests: XCTestCase {
         XCTAssertTrue(app.buttons["Start"].waitForExistence(timeout: 10))
 
         let voiceOver = XCUIDevice.shared.voiceOverService
-        // Set ownership before enable: even a partially successful throwing
-        // enable call must restore the device. tearDown retries after failures.
         ownsVoiceOver = true
         defer { disableOwnedVoiceOver() }
         do {
@@ -77,10 +74,6 @@ final class VoiceOverTests: XCTestCase {
                 captureFailure()
                 throw VoiceOverError.missing("Guided step \(step)")
             }
-            // In the real session this gate is released only by the matching
-            // announcementDidFinish notification (or VoiceOver being disabled).
-            // Observing both states prevents a permanently-enabled button from
-            // falsely passing as announcement completion.
             try waitFor(control, enabled: false, timeout: 3, description: "Step \(step) announcing")
             try waitForAnnouncementCompletion(control, step: step)
             XCTAssertTrue(voiceOver.isEnabled)
@@ -101,8 +94,7 @@ final class VoiceOverTests: XCTestCase {
             }
         }
         try XCTContext.runActivity(named: "Recall board: hit regions, descriptions and traits") { _ in
-            try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait]) { issue in
-                print("TWR_AUDIT: \(issue.compactDescription) — \(issue.detailedDescription)\n\(issue.element?.debugDescription ?? "No element")")
+            try app.performAccessibilityAudit(for: [.hitRegion, .sufficientElementDescription, .trait]) { _ in
                 return false
             }
         }
@@ -132,7 +124,6 @@ final class VoiceOverTests: XCTestCase {
                 ownsVoiceOver = false
             }
         } catch {
-            // Retain ownership so tearDown makes another restoration attempt.
             XCTFail("Could not disable test-owned VoiceOver: \(error)")
         }
     }
@@ -142,9 +133,6 @@ final class VoiceOverTests: XCTestCase {
             captureFailure()
             throw VoiceOverError.missing("Enabled \(element.label)")
         }
-        // The iOS 27 simulator's recorded run confirms that a single tap focuses
-        // the control. Activate it once with the following VoiceOver double-tap.
-        // Do not guess from a transient state and send extra activation gestures.
         element.tap()
         element.doubleTap()
     }
@@ -176,8 +164,6 @@ final class VoiceOverTests: XCTestCase {
             }
             retries += 1
             try activateWithVoiceOver(repeatSignal)
-            // Repeat remains in the accessibility tree while speaking so its
-            // focus is not invalidated. Presence alone is not a failed replay.
             try waitFor(repeatSignal, enabled: false, timeout: 3, description: "Step \(step) repeat announcing")
         }
     }
@@ -190,8 +176,6 @@ final class VoiceOverTests: XCTestCase {
     private func selectThreeSteps() throws {
         let stepper = app.steppers.firstMatch
         guard stepper.waitForExistence(timeout: 10) else { throw VoiceOverError.missing("Sequence stepper") }
-        // Only the child buttons need to be hittable; the Stepper container
-        // itself may not be an interaction target at accessibility text sizes.
         let decrement = stepper.buttons["Decrement"].exists ? stepper.buttons["Decrement"] : stepper.buttons.element(boundBy: 0)
         let increment = stepper.buttons["Increment"].exists ? stepper.buttons["Increment"] : stepper.buttons.element(boundBy: 1)
         for _ in 0..<10 {

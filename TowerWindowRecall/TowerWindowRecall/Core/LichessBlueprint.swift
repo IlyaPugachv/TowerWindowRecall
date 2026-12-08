@@ -1,7 +1,5 @@
 import Foundation
 
-/// Projects the published solution onto a facade. Tower coordinates and chess ranks
-/// both start at the bottom, so a higher destination also lights a higher floor.
 enum LichessBlueprint {
     private struct Response: Decodable {
         struct Puzzle: Decodable {
@@ -21,7 +19,6 @@ enum LichessBlueprint {
         var route: [Int] = []
         for move in puzzle.solution {
             let bytes = Array(move.utf8)
-            // UCI moves are two squares and an optional promotion (q, r, b or n).
             guard bytes.count == 4 || (bytes.count == 5 && "qrbn".utf8.contains(bytes[4])),
                   let from = window(file: bytes[0], rank: bytes[1], grid: grid),
                   let to = window(file: bytes[2], rank: bytes[3], grid: grid) else {
@@ -33,8 +30,6 @@ enum LichessBlueprint {
             if route.last != to { route.append(to) }
         }
 
-        // The ID selects a lesson type. Every playable coordinate comes from the
-        // solution, including the distractors (departure windows in the focus lesson).
         let variant = puzzle.id.utf8.reduce(0) { ($0 + Int($1)) % 3 }
         let targets = Array(arrivals.prefix(5))
         let distractors = Array(departures.filter { !arrivals.contains($0) }.prefix(3))

@@ -1,6 +1,5 @@
 import XCTest
 
-/// Recovery through public UI with the existing save intact.
 @MainActor
 final class LifecycleTests: XCTestCase {
     private var app: XCUIApplication!
@@ -27,7 +26,6 @@ final class LifecycleTests: XCTestCase {
         try text("Site Paused")
         try tap("How to Play")
 
-        // The help action lives below the instructions, so exercise actual sheet scrolling.
         let openGuided = app.buttons["Open Guided Practice"]
         try reveal(openGuided)
         XCTAssertTrue(openGuided.isHittable)
@@ -64,7 +62,6 @@ final class LifecycleTests: XCTestCase {
         try tap("Start")
         try waitForStudySignal()
 
-        // Guided Study provides a stable study phase without a race against XCUI quiescence.
         try tap("Pause")
         try text("Site Paused")
         try text("Pattern interrupted. Start again when ready.")
@@ -214,7 +211,6 @@ final class LifecycleTests: XCTestCase {
         if element.exists && element.isHittable { return }
         for _ in 0..<5 { app.swipeUp(); if element.exists && element.isHittable { return } }
         for _ in 0..<6 { app.swipeDown(); if element.exists && element.isHittable { return } }
-        print("TWR_LIFECYCLE_FAILURE_TREE_BEGIN\n" + app.debugDescription + "\nTWR_LIFECYCLE_FAILURE_TREE_END")
         throw Failure.missing(element.exists ? element.label : "Missing requested element")
     }
 

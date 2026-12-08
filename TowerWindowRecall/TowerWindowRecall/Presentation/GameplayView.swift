@@ -53,7 +53,6 @@ struct GameplayView: View {
                             animated: !studying && session.phase != .paused,
                             paused: showHelp || showResultReview || isYardAlertPresented,
                             motionSpeed: 0.35, showsYardMotion: true)
-            // Only the round interface is replaced; the harbor keeps its position and animation clock.
             ZStack {
                 roundContent
                     .id(ObjectIdentifier(session))
@@ -121,7 +120,6 @@ struct GameplayView: View {
                 .transition(.opacity)
             }
         }
-        // Ready, study, recall and pause retain their immediate signal and privacy changes.
         .animation(reduceMotion || scenePhase != .active ? nil : .easeInOut(duration: 0.18),
                    value: showingResult)
     }
@@ -140,7 +138,6 @@ struct GameplayView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .onChange(of: session.phase) { _, phase in
                     if phase == .studying || phase == .recalling {
-                        // Keep the entire timed pattern in view after a long Ready instruction.
                         reader.scrollTo("live-facade", anchor: .top)
                     }
                 }
@@ -178,7 +175,6 @@ struct GameplayView: View {
                     signalNumber: studying && pattern.rule == .sequence ? session.studyStep + 1 : nil,
                     expanded: true,
                     onTap: recalling ? { mark($0) } : nil)
-            // Screen crossfades must never fade a timed signal into or out of a window.
             .transaction { $0.animation = nil }
     }
 

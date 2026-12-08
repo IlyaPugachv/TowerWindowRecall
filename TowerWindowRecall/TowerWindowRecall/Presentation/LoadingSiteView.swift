@@ -74,7 +74,6 @@ struct LoadingSiteView: View {
         let availableWidth = max(0, min(360, size.width - layout.sideInset * 2))
         let design = LoaderTowerView.designSize
         let fullHeight = size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
-        // The illustration's lit quay runs across this height of the full-bleed artwork.
         let stageBottom = fullHeight * 0.805 - geometry.safeAreaInsets.top
         let titleWidth = min(320, min(availableWidth * 0.94, size.height * 0.48))
         let titleHeight = titleWidth * 0.4

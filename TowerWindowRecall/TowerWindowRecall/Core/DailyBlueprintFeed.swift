@@ -179,7 +179,6 @@ final class DailyBlueprintFeed {
         }
         switch result {
         case .success(let fresh):
-            // The provider can publish its next puzzle after our UTC day has changed.
             guard fresh.day == day, blueprint?.sourceID != fresh.sourceID else {
                 retryAfter = Date().addingTimeInterval(600)
                 state = .waiting
@@ -195,8 +194,6 @@ final class DailyBlueprintFeed {
         }
     }
 
-    /// Run while Tower Yard is visible and active. Changes of UTC date also apply
-    /// when the player leaves the yard on screen overnight.
     func observe() async {
         while !Task.isCancelled {
             let day = DailyBlueprint.dayKey(for: Date())

@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 
-/// Travels with the screen, with no separate navigation-bar appearance animation.
 struct YardBackBar: View {
     let onBack: () -> Void
 
@@ -32,8 +31,6 @@ struct YardBackBar: View {
     }
 }
 
-/// Keeps UIKit's interactive edge swipe when the main stack's bar is hidden.
-/// Installed once in the persistent root, so pushes never replace its delegate.
 struct YardBackSwipe: UIViewControllerRepresentable {
     let isEnabled: Bool
 

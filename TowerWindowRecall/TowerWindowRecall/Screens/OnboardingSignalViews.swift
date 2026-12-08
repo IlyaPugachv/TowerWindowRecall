@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// The window numbers show the order in which the signals appear.
 struct SequenceRoutePreview: View {
     let compact: Bool
 
@@ -67,7 +66,6 @@ struct SequenceRoutePreview: View {
     }
 }
 
-/// A sample floor shows which signals count as targets.
 struct FocusWorkedExample: View {
     private enum Pane { case diamond, empty, circle, marked }
 

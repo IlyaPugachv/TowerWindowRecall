@@ -8,7 +8,6 @@ final class AccessibilityTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         capturedFailure = false
-        // UIKit's per-process preference; this does not change the simulator's settings.
         app.launchArguments = [
             "-UIPreferredContentSizeCategoryName",
             "UICTContentSizeCategoryAccessibilityXXXL"
@@ -27,7 +26,6 @@ final class AccessibilityTests: XCTestCase {
         try revealForLayout(practice)
         assertTouchableFrame(practice, name: "Practice navigation")
         capture("Accessibility XXXL — distinct Campaign and Practice controls")
-        print("TWR_PRACTICE_TARGET: \(practice.frame), hittable=\(practice.isHittable)")
         try tapElement(practice)
         let setup = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in
             app.staticTexts["Practice"].exists && app.buttons["Start Practice"].exists
@@ -49,8 +47,6 @@ final class AccessibilityTests: XCTestCase {
         try tap("Start Practice", scrolling: true)
         try tap("Start")
 
-        // Advancing through the real controls also verifies that exactly 12
-        // signals were configured. VoiceOver speech is outside this test's scope.
         for step in 0..<12 {
             let signal = signalElements(containing: ", signal ")
             guard signal.firstMatch.waitForExistence(timeout: 10) else {
@@ -68,9 +64,6 @@ final class AccessibilityTests: XCTestCase {
         XCTAssertEqual(signalElements(containing: ", blue diamond").count, 0)
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Row ")).count, 24)
 
-        // Rows are numbered from the bottom. Inspect from the top down to
-        // follow the accessible vertical layout without requiring all 24
-        // windows to fit on screen simultaneously at the largest text size.
         try revealForLayout(window(20))
         capture("Accessibility XXXL — upper facade")
         for row in stride(from: 5, through: 0, by: -1) {
@@ -81,7 +74,6 @@ final class AccessibilityTests: XCTestCase {
             }
         }
 
-        // Use the entire answer tape without submitting a fabricated result.
         for index in 0..<11 { try tapElement(window(index), scrolling: true) }
         XCTAssertFalse(check.isEnabled)
         try tapElement(window(11), scrolling: true)
@@ -123,8 +115,6 @@ final class AccessibilityTests: XCTestCase {
     private func selectTwelveSteps() throws {
         let stepper = app.steppers.firstMatch
         guard stepper.waitForExistence(timeout: 10) else { throw LayoutError.missing("Sequence stepper") }
-        // A SwiftUI Stepper container can be non-hittable even when its visible
-        // Increment/Decrement children are interactive. Scroll to the child.
         let namedIncrement = stepper.buttons["Increment"]
         let increment: XCUIElement
         if namedIncrement.exists {
@@ -143,8 +133,6 @@ final class AccessibilityTests: XCTestCase {
     }
 
     private func confirmLeaveIfNeeded() throws {
-        // Keep all saved results and progression. Only abandon an unsubmitted
-        // answer through the same confirmation a player sees; never reset data.
         let leave = app.buttons["Leave"]
         if leave.waitForExistence(timeout: 1) { try tapElement(leave) }
     }
@@ -203,9 +191,6 @@ final class AccessibilityTests: XCTestCase {
     }
 
     private func scrollToward(_ element: XCUIElement) {
-        // A full-app swipe can cross a short setup viewport without ever
-        // stopping on its segmented picker. Drag inside the target's visible
-        // scroll container and choose direction from the current target frame.
         let container = app.scrollViews.containing(element.elementType, identifier: element.label)
             .allElementsBoundByIndex.filter { $0.isHittable }
             .min { $0.frame.height < $1.frame.height }

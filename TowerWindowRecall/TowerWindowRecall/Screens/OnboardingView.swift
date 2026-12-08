@@ -150,7 +150,6 @@ struct OnboardingView: View {
     }
 
     private func lessonHeading(layout: SiteIntroLayout) -> some View {
-        // Fit the tallest heading so the example starts on the same baseline on every page.
         ZStack(alignment: .topLeading) {
             ForEach(lessons.indices, id: \.self) { index in
                 let lesson = lessons[index]

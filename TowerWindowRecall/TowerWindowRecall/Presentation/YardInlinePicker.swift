@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// A compact row of choices with the same VoiceOver semantics as a segmented picker.
 struct YardInlinePicker<Choice: Hashable>: View {
     let label: String
     let choices: [Choice]

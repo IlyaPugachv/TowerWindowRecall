@@ -6,7 +6,6 @@ enum YardBackdropMotion {
     private static let amber = UIColor(red: 1, green: 0.70, blue: 0.29, alpha: 1)
     private static let water = UIColor(red: 0.27, green: 0.81, blue: 1, alpha: 1)
 
-    // Positions are normalized to the painted district, before the screen crops it.
     private static let constructionLights: [[CGPoint]] = [
         [CGPoint(x: 0.94, y: 0.33), CGPoint(x: 0.87, y: 0.39), CGPoint(x: 0.07, y: 0.49), CGPoint(x: 0.94, y: 0.65)],
         [CGPoint(x: 0.21, y: 0.60), CGPoint(x: 0.25, y: 0.76), CGPoint(x: 0.71, y: 0.77), CGPoint(x: 0.89, y: 0.69)],

@@ -1,7 +1,5 @@
 import XCTest
 
-/// A stateful player journey. It never resets storage or injects game state.
-/// Run alone with -only-testing:TowerWindowRecallUITests/FlowTests/testCompletePlayerJourney.
 @MainActor
 final class FlowTests: XCTestCase {
     private var app: XCUIApplication!
@@ -23,7 +21,6 @@ final class FlowTests: XCTestCase {
             if app.buttons["Next"].waitForExistence(timeout: 12) {
                 try completeOnboarding(replay: false)
             } else {
-                // Reruns preserve the existing save and use the explicit replay route.
                 try tap("Settings")
                 try tap("Replay Introduction")
                 try completeOnboarding(replay: true)
@@ -37,7 +34,6 @@ final class FlowTests: XCTestCase {
 
     func testCompletePlayerJourney() throws {
         executionTimeAllowance = 2400
-        // The separate onboarding case owns replay coverage. A rerun starts at the yard.
         if app.buttons["Skip"].exists { try tap("Skip") }
         try requireHome()
         capture("01 Tower Yard")
@@ -78,7 +74,7 @@ final class FlowTests: XCTestCase {
             try tap("Replay")
             for remaining in [2, 1, 0] {
                 try startAndWaitForAnswer()
-                try tap("Check") // An empty Recall answer is a valid failed submission.
+                try tap("Check")
                 if remaining > 0 {
                     try requireText("Try Again")
                     try requireLabel("Stability \(remaining) of 3")
@@ -119,7 +115,6 @@ final class FlowTests: XCTestCase {
                 }
                 for cell in level.cells { try selectCell(cell, columns: level.columns) }
                 if level.id == "L03" {
-                    // An extra tap cannot append beyond this level's two-step limit.
                     try selectCell(0, columns: level.columns)
                     try requireText("Sequence full. Undo to change.")
                     capture("03 Sequence answer")
@@ -166,7 +161,6 @@ final class FlowTests: XCTestCase {
             try tap("Start")
             try waitForAnswer()
             let sequence = app.buttons["Undo"].exists
-            // Deliberately miss once to verify that Review exposes the daily solution and retry keeps it.
             if sequence {
                 for _ in 0..<12 where !app.buttons["Check"].isEnabled { try selectCell(0, columns: 4) }
             }
@@ -199,7 +193,6 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(completed.waitForExistence(timeout: 15))
     }
 
-    /// Continue from the visible save counter so a failed run can resume without clearing progress.
     private func playCampaign(through finalFloor: Int) throws {
         executionTimeAllowance = 1800
         if app.buttons["Next"].waitForExistence(timeout: 5) { try completeOnboarding(replay: false) }
@@ -212,7 +205,6 @@ final class FlowTests: XCTestCase {
         let counter = app.descendants(matching: .any)["yard.counter.floors"]
         guard counter.waitForExistence(timeout: 5), let digits = counter.label.split(whereSeparator: { !$0.isNumber }).first,
               let completed = Int(digits) else {
-            print(app.debugDescription)
             throw JourneyError.missingElement("Campaign floor counter")
         }
         guard completed < finalFloor else { return }
@@ -260,7 +252,6 @@ final class FlowTests: XCTestCase {
         try tap("Next Level")
         try requireText("L02 · Recall")
         try requireText("Ready to build?")
-        // Finish the second replay so another run begins with the same completed build state.
         try startAndWaitForAnswer()
         for cell in second.cells { try selectCell(cell, columns: second.columns) }
         try tap("Check")
@@ -274,7 +265,6 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["Resume Round"].exists)
     }
 
-    /// Targeted continuation after campaign coverage already passed.
     func testPracticeAndEndless() throws {
         executionTimeAllowance = 900
         try returnToYard()
@@ -302,7 +292,6 @@ final class FlowTests: XCTestCase {
         try tap("Cancel")
     }
 
-    /// Requires the guided Practice attempts and completed campaign produced above.
     func testHistoryAndSettings() throws {
         executionTimeAllowance = 600
         try returnToYard()
@@ -368,12 +357,10 @@ final class FlowTests: XCTestCase {
                 try tapStartNewRun()
                 try tap("End Current Run and Start New")
             } else { try tap("Endless Tower") }
-            // A pre-existing completed run is opened without overwriting its summary.
             if app.staticTexts["Build Collapsed"].exists { try tap("New Run") }
             for attempt in 0..<3 {
                 try startAndWaitForAnswer()
                 if app.buttons["Undo"].exists {
-                    // Adjacent repeated indices cannot be a valid generated sequence.
                     for _ in 0..<12 where !app.buttons["Check"].isEnabled { try selectCell(0, columns: 3) }
                 }
                 try tap("Check")
@@ -534,9 +521,6 @@ final class FlowTests: XCTestCase {
         let number = Int(level.id.dropFirst()) ?? 1
         let label = "Level \(number), \(level.title), \(titles[level.rule]!)"
         let node = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
-        if !node.exists {
-            print("TWR_MAP_TREE_BEGIN\n" + app.debugDescription + "\nTWR_MAP_TREE_END")
-        }
         if !node.exists || !node.isHittable {
             for _ in 0..<4 { app.swipeDown(); if node.exists && node.isHittable { break } }
         }
@@ -660,7 +644,6 @@ final class FlowTests: XCTestCase {
         if element.exists && element.isHittable { return }
         for _ in 0..<5 { app.swipeUp(); if element.exists && element.isHittable { return } }
         for _ in 0..<6 { app.swipeDown(); if element.exists && element.isHittable { return } }
-        print("TWR_FAILURE_TREE_BEGIN\n" + app.debugDescription + "\nTWR_FAILURE_TREE_END")
         capture("Failure interface")
         XCTFail("Element is not hittable: \(element)")
         throw JourneyError.missingElement(element.exists ? element.label : "Missing requested element")
@@ -697,7 +680,6 @@ final class FlowTests: XCTestCase {
         let cells: [Int]
     }
 
-    // Generated from the bundled content.json, contentVersion 1.0.0. No second resource copy.
     private var campaign: [LevelFixture] { [
         LevelFixture(id: "L01", title: "First Lights", rule: "recall", columns: 3, rows: 4, cells: [0, 11]),
         LevelFixture(id: "L02", title: "Canal Corner", rule: "recall", columns: 3, rows: 4, cells: [0, 3, 4]),

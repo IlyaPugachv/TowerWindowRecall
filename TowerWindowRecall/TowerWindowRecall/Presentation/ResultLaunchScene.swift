@@ -7,7 +7,6 @@ struct ResultLaunchScene: View {
 
     static let duration: Duration = .milliseconds(1650)
     private static let durationSeconds = CGFloat(duration / .seconds(1))
-    // The existing floor-settle cue fires 430 ms after a floor is earned.
     private static let launchTime: CGFloat = 0.43
 
     var body: some View {
@@ -45,7 +44,6 @@ struct ResultLaunchScene: View {
                 var glass = scene
                 glass.translateBy(x: tile.minX, y: tile.minY)
                 glass.scaleBy(x: tileScale, y: tileScale)
-                // Light the glass alone so the door frames and mullions retain their depth.
                 let charge = max(0, 1 - abs(time - Self.launchTime) / 0.22)
                 glass.opacity = isTop ? 0.75 + 0.23 * Double(charge) : 0.68
                 glass.fill(Self.windowPanes, with: .linearGradient(
@@ -84,7 +82,6 @@ struct ResultLaunchScene: View {
         scene.stroke(graduations, with: .color(Palette.sky.opacity(0.40)), lineWidth: 0.8)
     }
 
-    // Positions in the floor sprite's original 720 × 245 coordinate system.
     private static let windows = [
         CGRect(x: 146, y: 113, width: 52, height: 61),
         CGRect(x: 300, y: 109, width: 74, height: 66),
@@ -122,7 +119,6 @@ struct ResultLaunchScene: View {
         guard time >= Self.launchTime, time < Self.durationSeconds else { return }
         let target = CGPoint(x: 0, y: max(42, top.minY - 25))
         if time <= burst {
-            // At launch the floor is seated, so its final window geometry is the fixed origin.
             let elapsed = time - Self.launchTime
             for window in Self.windows {
                 let origin = CGPoint(x: top.minX + top.width * window.midX / 720,

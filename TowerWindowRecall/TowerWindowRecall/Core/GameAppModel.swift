@@ -78,7 +78,6 @@ final class GameAppModel {
         archive = saved
     }
 
-    /// Draft writes are queued in gesture order, while the actor merges each mutation into its latest archive.
     func enqueueDraft(_ draft: RoundDraft) {
         let previous = writeTail
         let token = generation
@@ -157,7 +156,6 @@ final class GameAppModel {
         if let build = archive.activeCampaignBuilds[levelID], build.status != .active,
            let lastID = build.lastAppliedRoundID,
            let previous = build.lastResult ?? archive.attempts.last(where: { $0.roundID == lastID }) {
-            // A plain re-entry cannot resurrect a collapsed cycle. Rebuild must be explicit.
             session = GameSession(app: self, result: previous)
         } else {
             session = GameSession(app: self, mode: .campaign, levelID: levelID, pattern: level.pattern)
@@ -258,7 +256,6 @@ final class GameAppModel {
 
     func finishOnboarding() async { _ = await changeArchive { $0.onboardingCompleted = true } }
     func updateSettings(_ settings: GameSettings) async {
-        // The view applies feedback immediately; the archive remains the confirmed source of truth.
         _ = await changeArchive { $0.settings = settings }
     }
     func updateSetting(_ key: SettingKey, enabled: Bool) async {

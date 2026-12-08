@@ -104,7 +104,6 @@ final class GameSession {
         pendingVictoryPresentationID == roundID
     }
 
-    /// Only a result committed by this live session can claim the victory entrance.
     func consumeVictoryPresentation(for roundID: UUID) -> Bool {
         guard phase == .result, let result, result.success,
               result.roundID == roundID, hasPendingVictoryPresentation(for: roundID) else { return false }
@@ -164,7 +163,6 @@ final class GameSession {
                 guard self.generation == token && self.phase == .preparing && self.app.isActive else { return }
                 self.phase = .studying
                 self.showInitialSignals()
-                // The SwiftUI board calls studyDidBecomeVisible after this state has entered its view tree.
             } catch is CancellationError {
                 return
             } catch {
@@ -218,12 +216,11 @@ final class GameSession {
                         let nextEdge = step * cycle + (within < self.pattern.pulseOnMs ? self.pattern.pulseOnMs : cycle)
                         wake = min(wake, started.advanced(by: .milliseconds(nextEdge)))
                     }
-                    // Refresh the progress bar at 30 Hz, with exact deadlines for signal edges.
                     try await clock.sleep(until: wake)
                 }
                 guard self.generation == token && self.phase == .studying else { return }
                 self.beginRecall()
-            } catch { /* Cancellation hides signals synchronously in pause/cancel. */ }
+            } catch { }
         }
     }
 
@@ -253,8 +250,6 @@ final class GameSession {
             return
         }
         guidedAnnouncementInProgress = true
-        // Keep the retry control and its explanation in the accessibility tree
-        // so starting speech does not invalidate VoiceOver's focused element.
         guidedAnnouncementTask?.cancel()
         if let announcementObserver { NotificationCenter.default.removeObserver(announcementObserver) }
         announcementObserver = nil
@@ -279,8 +274,6 @@ final class GameSession {
             }
         }
         guidedAnnouncementTask = Task { [weak self] in
-            // Let SwiftUI publish the signal, disabled controls and button-release
-            // animation before queueing speech behind the current VoiceOver focus.
             do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
             guard let self, self.generation == roundGeneration,
                   self.guidedAnnouncementToken == token, self.phase == .studying,
@@ -308,8 +301,6 @@ final class GameSession {
                 self.guidedAnnouncementNeedsRetry = !succeeded && UIAccessibility.isVoiceOverRunning
             }
         }
-        // VoiceOver can drop a queued announcement during a focus change without a completion.
-        // Offer replay in that case, while still accepting a slow reader's eventual completion.
         guidedAnnouncementTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(18)) } catch { return }
             guard let self, self.guidedAnnouncementToken == token, self.generation == roundGeneration,
@@ -381,7 +372,6 @@ final class GameSession {
 
     func check() {
         guard canCheck else { return }
-        // Lock editing before evaluating or scheduling any asynchronous work.
         phase = .evaluating
         emit("wr_sfx_check")
         clearAnnouncement()
@@ -479,9 +469,6 @@ final class GameSession {
             pausedPhase = previous == .recalling ? .recalling : .ready
             if previous == .recalling { persistAnswer() }
         }
-        // The scene mask covers the board while inactive. Interrupted study returns
-        // to Ready without an extra Resume step; a saved answer still requires Resume.
-        // A manual pause always keeps its explicit pause menu.
         phase = interruption && pausedPhase == .ready ? .ready : .paused
         emit("stop_effects")
         emit(phase == .paused ? "music_pause" : "music_menu")
@@ -555,7 +542,6 @@ final class GameSession {
         pendingVictoryPresentationID = nil
         cancelResumeCountdown()
         generation = UUID()
-        // A committed-result transaction is allowed to finish; navigation guards prevent leaving Saving.
         if !saveInFlight { task?.cancel() }
         feedbackTask?.cancel()
         flashTask?.cancel()

@@ -27,7 +27,6 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
         }
         guard deviceToken != nil, !registrationFailed else { return }
 
-        // Only accept a direct FCM result for the current APNs registration.
         let generation = registrationGeneration
         for attempt in 0..<5 {
             guard !Task.isCancelled, generation == registrationGeneration else { return }
@@ -68,7 +67,6 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     }
 
     func firstDestination() async -> URL? {
-        // Keep one decision for the process, including scene reconnections and storage retries.
         if returnedToYard { return nil }
         if let decision { return await decision.value }
         let task = Task {

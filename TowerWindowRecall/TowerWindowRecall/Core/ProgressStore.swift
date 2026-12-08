@@ -1,6 +1,5 @@
 import Foundation
 
-/// The sole owner of the saved document. No caller performs read/modify/write outside this actor.
 actor ProgressStore {
     enum StoreError: LocalizedError {
         case newerVersion, invalidArchive, unavailable, staleRound
@@ -85,7 +84,6 @@ actor ProgressStore {
     func apply(_ staged: AttemptResult, practiceStreak: Int) throws -> AppArchive {
         guard let current = archive else { throw StoreError.unavailable }
         if current.appliedRoundIDs.contains(staged.roundID) {
-            // Return the committed archive. A retry never charges a second segment.
             return current
         }
         guard current.activeRoundDraft?.roundID == staged.roundID else { throw StoreError.staleRound }
@@ -173,7 +171,6 @@ actor ProgressStore {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         let data = try encoder.encode(candidate)
-        // Foundation writes a sibling temporary file and atomically replaces the destination.
         try data.write(to: fileURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
     private func validate(_ saved: AppArchive) throws {

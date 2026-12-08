@@ -293,7 +293,6 @@ struct TowerYardView: View {
         if !new, app.resumableDraft?.mode == .endless {
             app.resumeSavedRound()
         } else {
-            // Start New Run already confirms discarding the current run and round.
             presentYardAlert.confirmReplacingRound(new ? nil : app.resumableDraft) {
                 starting = true
                 Task { await app.startEndless(newRun: new); starting = false }

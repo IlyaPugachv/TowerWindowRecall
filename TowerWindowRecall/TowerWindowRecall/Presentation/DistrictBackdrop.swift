@@ -3,7 +3,6 @@ import UIKit
 import QuartzCore
 
 struct BackdropLoop {
-    // An explicit, nonzero start keeps restored loops on the scene clock. Zero means "start now".
     static let epoch: CFTimeInterval = 1
     let layer: CALayer
     let key: String
@@ -17,7 +16,6 @@ struct BackdropLoop {
     }
 }
 
-/// Core Animation moves the cached artwork independently of SwiftUI layout and input.
 struct DistrictBackdrop: UIViewRepresentable {
     let asset: String
     let speed: Double
@@ -136,7 +134,6 @@ final class DistrictBackdropView: UIView {
         guard scene.speed != rate else { return }
         let parentTime = layer.convertTime(CACurrentMediaTime(), from: nil)
         let currentPhase = scene.speed == 0 ? scene.timeOffset : scene.convertTime(parentTime, from: layer)
-        // Anchor the new clock to the current frame when freezing or resuming the scene.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         scene.beginTime = parentTime

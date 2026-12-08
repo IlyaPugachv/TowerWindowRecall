@@ -1,6 +1,5 @@
 import SwiftUI
 
-// Shared material and geometry keep the tutorial, live board, and review consistent.
 enum Palette {
     static let sky = Color(red: 73/255, green: 184/255, blue: 232/255)
     static let blue = Color(red: 24/255, green: 123/255, blue: 194/255)
@@ -200,8 +199,6 @@ struct TowerIllustration: View {
     var body: some View {
         GeometryReader { proxy in
             let count = min(30, max(0, floors))
-            // A compact skyline represents the upper stories in sections as the tower grows.
-            // Each earned floor adds height while the facade artwork keeps its original proportions.
             let sections = CGFloat(min(3, count)) + CGFloat(max(0, count - 3)) / 8
             let visibleSections = Int(ceil(sections))
             let facadeRatio: CGFloat = 245 / 720
@@ -341,7 +338,6 @@ struct FacadeBoard: View {
                 .offset(y: size * 0.04)
                 .allowsHitTesting(false)
             }
-        // Signal artwork changes instantly: a fade must not extend memorisation time.
         if let onTap, presentation == .answer {
             Button { onTap(index) } label: { content.contentShape(Rectangle()) }
                 .buttonStyle(GameWindowPressStyle())
@@ -364,7 +360,6 @@ struct GameWindowPressStyle: ButtonStyle {
     }
 }
 
-/// Nine regions keep source-pixel corner dimensions out of point-based layout.
 private struct FacadeSurround: View {
     let asset: String
     var edgeWidth: CGFloat = 10

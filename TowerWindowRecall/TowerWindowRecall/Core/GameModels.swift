@@ -1,6 +1,5 @@
 import Foundation
 
-// Coordinates are bottom-up. Decoration must never change this mapping.
 enum MemoryRule: String, Codable, CaseIterable, Identifiable, Sendable {
     case recall, sequence, focus
     var id: String { rawValue }
@@ -268,7 +267,6 @@ struct AppArchive: Codable, Sendable {
     var contentVersion = "1.0.0"
     var revision: Int = 0
     var onboardingCompleted = false
-    // Older archives lack this key and stay opted out. Only new archives start the tour.
     var remainingRivetSteps: Set<String>? = Set(RivetStep.allCases.map(\.rawValue))
     var settings = GameSettings()
     var campaignProgress: [String: CampaignLevelProgress] = [:]
@@ -281,9 +279,7 @@ struct AppArchive: Codable, Sendable {
     var runSummaries: [RunSummary] = []
     var activeRoundDraft: RoundDraft?
     var pendingResultPresentation: AttemptResult?
-    // Receipts outlive the bounded history, so trimming never permits reapplication.
     var appliedRoundIDs: Set<UUID> = []
-    // Kept separately from the capped attempt history. Older archives have no daily entries.
     var completedBlueprints: [String: String]?
     var practiceConfigurations: [String: PracticeConfiguration] = [:]
     var practiceLastPatterns: [String: Pattern] = [:]

@@ -18,9 +18,6 @@ final class SmokeTests: XCTestCase {
         let loader = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Loading Tower Window Recall")
         ).firstMatch
-        // launch() may return after UIKit has already finished presenting the short loader.
-        // Record whether XCTest observed it, then require a real, stable launch destination.
-        print("TWR_LAUNCH_LOADER_OBSERVED=\(loader.exists)")
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { [self] _, _ in
             !loader.exists && (app.towerYardIsInteractive || app.hasInteractiveButton("Skip tour")
                 || app.hasInteractiveButton("Next") && app.hasInteractiveButton("Skip")
@@ -105,20 +102,18 @@ final class SmokeTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         app.activate()
         try app.waitForTowerYard()
-        Thread.sleep(forTimeInterval: 1) // Let UIKit finish the foreground transition before sampling.
+        Thread.sleep(forTimeInterval: 1)
 
         let before = try backgroundPixels()
         Thread.sleep(forTimeInterval: 1.8)
         let after = try backgroundPixels()
         let changes = zip(before, after).filter { abs(Int($0.0) - Int($0.1)) >= 3 }.count
         let fraction = Double(changes) / Double(before.count)
-        print("TWR_HOME_BACKGROUND_DELTA changed=\(changes) samples=\(before.count) fraction=\(fraction)")
         XCTAssertGreaterThan(fraction, 0.01, "The harbor artwork should keep moving after returning to Home.")
     }
 
     private func backgroundPixels() throws -> [UInt8] {
         let image = try XCTUnwrap(app.screenshot().image.cgImage)
-        // The dashboard has a 20-point inset. This 8-point strip along the left edge is exposed harbor artwork on every phone.
         let scale = CGFloat(image.width) / app.frame.width
         let region = CGRect(x: 4 * scale, y: CGFloat(image.height) * 0.32,
                             width: 8 * scale, height: CGFloat(image.height) * 0.40)
@@ -161,7 +156,6 @@ extension XCUIApplication {
         }
     }
 
-    /// The app can start on the introduction, Home, or an already saved result. Never discard an answer or reset a profile.
     func openTowerYardAfterLaunch() throws {
         let ready = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in
             self.hasInteractiveButton("Skip tour") || self.towerYardIsInteractive || self.hasInteractiveButton("Skip") || self.buttons["Review"].exists
