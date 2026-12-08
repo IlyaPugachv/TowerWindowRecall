@@ -5,20 +5,36 @@ import UIKit
 @MainActor
 final class TowerOpening: NSObject, AdjustDelegate {
     private var campaign: TowerCampaign?
-    private var identifier: String?
+    private var identifier = ""
+    private var started = false
+    private var pendingPushToken: Data?
 
     func start() {
+        guard !started else { return }
         #if DEBUG
         let environment = ADJEnvironmentSandbox
         #else
         let environment = ADJEnvironmentProduction
         #endif
-        let config = ADJConfig(appToken: "51dm7e34wo00", environment: environment, suppressLogLevel: true)
-        config?.logLevel = .suppress
-        config?.disableIdfaReading()
-        config?.disableAppTrackingTransparencyUsage()
-        config?.delegate = self
+        guard let config = ADJConfig(appToken: "51dm7e34wo00", environment: environment, suppressLogLevel: true) else { return }
+        config.logLevel = .suppress
+        config.disableIdfaReading()
+        config.disableAppTrackingTransparencyUsage()
+        config.delegate = self
         Adjust.initSdk(config)
+        started = true
+        if let pendingPushToken {
+            Adjust.setPushToken(pendingPushToken)
+            self.pendingPushToken = nil
+        }
+    }
+
+    func receivePushToken(_ token: Data) {
+        if started {
+            Adjust.setPushToken(token)
+        } else {
+            pendingPushToken = token
+        }
     }
 
     nonisolated func adjustAttributionChanged(_ attribution: ADJAttribution?) {
@@ -29,41 +45,30 @@ final class TowerOpening: NSObject, AdjustDelegate {
 
     func resolve(using keeper: TowerKeeper) async -> URL? {
         let clock = ContinuousClock()
-        let started = clock.now
-        let readyBy = started.advanced(by: .seconds(20))
-        let tokenDeadline = started.advanced(by: .seconds(5))
-        let retryUntil = started.advanced(by: .seconds(5))
-
-        // APNs registration and the FCM fetch are already running alongside Adjust.
-        while campaign == nil || identifier == nil {
-            guard clock.now < readyBy, !Task.isCancelled else { return nil }
-            await refreshSignals(until: readyBy)
-            if campaign == nil || identifier == nil {
-                do { try await clock.sleep(until: min(readyBy, clock.now.advanced(by: .milliseconds(100)))) }
-                catch { return nil }
-            }
-        }
-        guard clock.now < readyBy else { return nil }
-        while keeper.deliveryToken == nil && clock.now < tokenDeadline {
-            do { try await clock.sleep(until: min(tokenDeadline, clock.now.advanced(by: .milliseconds(50)))) }
-            catch { return nil }
-        }
-
-        let session = TowerInvitation.makeSession()
-        defer { session.invalidateAndCancel() }
+        let retryUntil = clock.now.advanced(by: .seconds(5))
+        start()
+        await collectCampaign()
         var failures = 0
-        while !Task.isCancelled, let campaign, let identifier {
+        while !Task.isCancelled {
+            if campaign == nil { await collectCampaign() }
+            guard !Task.isCancelled else { return nil }
+            async let adid = Self.readIdentifier(timeout: 2_500)
+            async let push: Void = keeper.collectPushToken()
+            let (updatedID, _) = await (adid, push)
+            guard !Task.isCancelled else { return nil }
+            if let updatedID, !updatedID.isEmpty { identifier = updatedID }
+
             let invitation = TowerInvitation(
                 guid: Self.installationID(),
-                token: keeper.deliveryToken ?? "pusherror",
+                token: keeper.deliveryToken,
                 userid: identifier,
-                network: campaign.network,
-                campaign: campaign.campaign,
-                adgroup: campaign.adgroup,
-                creative: campaign.creative
+                network: campaign?.network,
+                campaign: campaign?.campaign,
+                adgroup: campaign?.adgroup,
+                creative: campaign?.creative
             )
             do {
-                return try await invitation.destination(in: session)
+                return try await invitation.destination()
             } catch {
                 failures += 1
                 let retry = clock.now.advanced(by: .milliseconds(min(2_000, failures * 400)))
@@ -71,23 +76,15 @@ final class TowerOpening: NSObject, AdjustDelegate {
                 do { try await clock.sleep(until: retry) }
                 catch { return nil }
                 guard clock.now < retryUntil else { return nil }
-                await refreshSignals(until: retryUntil)
-                guard clock.now < retryUntil else { return nil }
             }
         }
         return nil
     }
 
-    private func refreshSignals(until deadline: ContinuousClock.Instant) async {
-        let remaining = ContinuousClock().now.duration(to: deadline)
-        let timeout = min(2_500, Int(remaining / Duration.milliseconds(1)))
-        guard timeout > 0 else { return }
-
-        async let source = Self.readCampaign(timeout: timeout)
-        async let user = Self.readIdentifier(timeout: timeout)
-        let (updated, adid) = await (source, user)
-        if let updated { campaign = updated }
-        if let adid, !adid.isEmpty { identifier = adid }
+    private func collectCampaign() async {
+        if let updated = await Self.readCampaign(timeout: 2_500) {
+            campaign = updated
+        }
     }
 
     private static func readCampaign(timeout: Int) async -> TowerCampaign? {
@@ -152,24 +149,14 @@ private struct TowerInvitation: Encodable {
     let adgroup: String?
     let creative: String?
 
-    static func makeSession() -> URLSession {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 8
-        configuration.timeoutIntervalForResource = 8
-        configuration.waitsForConnectivity = false
-        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
-        configuration.urlCache = nil
-        return URLSession(configuration: configuration, delegate: TowerRedirectPolicy(), delegateQueue: nil)
-    }
-
-    func destination(in session: URLSession) async throws -> URL? {
+    func destination() async throws -> URL? {
         guard let endpoint = URL(string: "https://scuffes.top/infoloader") else { return nil }
         var request = URLRequest(url: endpoint, timeoutInterval: 8)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try JSONEncoder().encode(self)
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -183,17 +170,5 @@ private struct TowerInvitation: Encodable {
             return url
         }
         return nil
-    }
-}
-
-private final class TowerRedirectPolicy: NSObject, URLSessionTaskDelegate {
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest,
-        completionHandler: @escaping (URLRequest?) -> Void
-    ) {
-        completionHandler(nil)
     }
 }

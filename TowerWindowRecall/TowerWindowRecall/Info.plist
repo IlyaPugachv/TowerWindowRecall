@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>FirebaseAppDelegateProxyEnabled</key>
-    <false/>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoadsInWebContent</key>
@@ -11,6 +9,8 @@
     </dict>
     <key>NSCameraUsageDescription</key>
     <string>Pages you open in Tower Window Recall can use the camera when you choose to share a photo or video.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Pages you open in Tower Window Recall can use the microphone to record audio when you share a video or voice message.</string>
     <key>UIBackgroundModes</key>
     <array>
         <string>remote-notification</string>

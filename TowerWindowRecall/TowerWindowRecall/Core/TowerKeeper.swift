@@ -1,4 +1,3 @@
-import AdjustSdk
 import FirebaseCore
 import FirebaseMessaging
 import Foundation
@@ -14,11 +13,35 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     private var deviceToken: Data?
     private var registrationToken: String?
     private var registrationFailed = false
+    private var registrationGeneration = 0
 
-    var deliveryToken: String? {
-        if registrationFailed { return "pusherror" }
-        // Firebase can report a cached FCM token before APNs finishes registration.
-        return deviceToken == nil ? nil : registrationToken
+    var deliveryToken: String { registrationToken ?? "pusherror" }
+
+    func collectPushToken() async {
+        guard FirebaseApp.app() != nil else { return }
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(3))
+        while deviceToken == nil && !registrationFailed && clock.now < deadline {
+            do { try await clock.sleep(until: min(deadline, clock.now.advanced(by: .milliseconds(250)))) }
+            catch { return }
+        }
+        guard deviceToken != nil, !registrationFailed else { return }
+
+        // Only accept a direct FCM result for the current APNs registration.
+        let generation = registrationGeneration
+        for attempt in 0..<5 {
+            guard !Task.isCancelled, generation == registrationGeneration else { return }
+            let token = try? await Messaging.messaging().token()
+            guard !Task.isCancelled, generation == registrationGeneration else { return }
+            if let token, !token.isEmpty {
+                registrationToken = token
+                return
+            }
+            if attempt < 4 {
+                do { try await Task.sleep(for: .milliseconds(500)) }
+                catch { return }
+            }
+        }
     }
 
     func application(
@@ -63,9 +86,10 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
-        Adjust.setPushToken(token)
+        opening.receivePushToken(token)
         guard FirebaseApp.app() != nil else { return }
-        if let previous = deviceToken, previous != token {
+        if deviceToken != token {
+            registrationGeneration += 1
             registrationToken = nil
         }
         registrationFailed = false
@@ -75,11 +99,15 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
 
     nonisolated func messaging(_ messaging: Messaging, didReceiveRegistrationToken token: String?) {
         Task { @MainActor in
-            self.registrationToken = token?.isEmpty == false ? token : nil
+            guard self.registrationToken != nil, let token, !token.isEmpty else { return }
+            self.registrationToken = token
         }
     }
 
     func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        registrationGeneration += 1
+        deviceToken = nil
+        registrationToken = nil
         registrationFailed = true
     }
 
@@ -104,7 +132,7 @@ final class TowerKeeper: NSObject, UIApplicationDelegate, MessagingDelegate, UNU
     }
 
     func allowRotation(_ allowed: Bool) {
-        let mask: UIInterfaceOrientationMask = allowed ? .allButUpsideDown : .portrait
+        let mask: UIInterfaceOrientationMask = allowed ? .all : .portrait
         guard orientations != mask else { return }
         orientations = mask
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {

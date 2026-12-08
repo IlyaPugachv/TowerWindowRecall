@@ -49,6 +49,9 @@ extension SkylineBoard.Coordinator {
 
     private static func isStoreLink(_ anchor: URL) -> Bool {
         let scheme = anchor.scheme?.lowercased() ?? ""
+        if ["itms-apps", "itms-appss", "itms-services"].contains(scheme) {
+            return true
+        }
         guard ["http", "https"].contains(scheme),
               let host = anchor.host?.lowercased() else {
             return false

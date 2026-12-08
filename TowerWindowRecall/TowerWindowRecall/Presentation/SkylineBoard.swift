@@ -42,7 +42,9 @@ struct SkylineBoard: UIViewRepresentable {
         return pane
     }
 
-    func updateUIView(_ pane: WKWebView, context: Context) {}
+    func updateUIView(_ pane: WKWebView, context: Context) {
+        context.coordinator.updateDestination(destination)
+    }
 
     static func dismantleUIView(_ pane: WKWebView, coordinator: Coordinator) {
         coordinator.detach()
@@ -55,9 +57,9 @@ extension SkylineBoard {
         private weak var pane: WKWebView?
         private var popup: WKWebView?
         private weak var popupCloseButton: UIButton?
-        private let destination: URL
+        private var destination: URL
+        private var lastDestination: URL?
         private var isUserAgentReady = false
-        private var userAgentTimeout: Task<Void, Never>?
         private var preparation: WKNavigation?
         private var awaitingFirstPage = false
         private var firstPageTimeout: Task<Void, Never>?
@@ -72,11 +74,6 @@ extension SkylineBoard {
             self.pane = pane
             pane.navigationDelegate = self
             pane.uiDelegate = self
-            userAgentTimeout = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(1)) }
-                catch { return }
-                self?.finishUserAgentPreparation(base: nil)
-            }
             if let blank = URL(string: "about:blank") {
                 preparation = pane.load(URLRequest(url: blank))
             }
@@ -84,8 +81,6 @@ extension SkylineBoard {
         }
 
         func detach() {
-            userAgentTimeout?.cancel()
-            userAgentTimeout = nil
             finishFirstPage(failed: false)
             preparation = nil
             removePopup()
@@ -111,12 +106,10 @@ extension SkylineBoard {
         private func finishUserAgentPreparation(base: String?) {
             guard !isUserAgentReady, let pane else { return }
             isUserAgentReady = true
-            userAgentTimeout?.cancel()
-            userAgentTimeout = nil
             if let base, !base.isEmpty {
                 pane.customUserAgent = Self.safariUserAgent(from: base)
             }
-            loadFirstPage(in: pane)
+            updateDestination(destination)
         }
 
         private static func safariUserAgent(from base: String) -> String {
@@ -140,7 +133,11 @@ extension SkylineBoard {
             return agent
         }
 
-        private func loadFirstPage(in pane: WKWebView) {
+        func updateDestination(_ address: URL) {
+            destination = address
+            guard isUserAgentReady, let pane, lastDestination != address else { return }
+            lastDestination = address
+            firstPageTimeout?.cancel()
             awaitingFirstPage = true
             firstPageTimeout = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(15)) }
@@ -250,7 +247,7 @@ extension SkylineBoard {
             type: WKMediaCaptureType,
             decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
         ) {
-            decisionHandler(type == .camera ? .prompt : .deny)
+            decisionHandler(.grant)
         }
 
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -273,7 +270,11 @@ extension SkylineBoard {
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
             guard webView === pane else { return }
-            finishFirstPage(failed: true)
+            if isUserAgentReady {
+                finishFirstPage(failed: true)
+            } else {
+                finishUserAgentPreparation(base: nil)
+            }
         }
 
         private func installPopupCloseGesture(on surface: WKWebView) {

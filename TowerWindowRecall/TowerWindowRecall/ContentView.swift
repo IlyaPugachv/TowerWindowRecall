@@ -5,7 +5,7 @@ import UIKit
 enum AppRoute: Hashable { case home, map, practice, history, settings, finale }
 
 struct ContentView: View {
-    private static let minimumLoadingDuration: Duration = .seconds(3)
+    private static let minimumLoadingDuration: Duration = .seconds(Double.random(in: 2.09...5.09))
 
     let keeper: TowerKeeper
     @Binding var guideFinished: Bool
