@@ -27,7 +27,9 @@ struct TowerGuideSheet: View {
             }
 
             if !ready {
-                ProgressView("Loading guide…")
+                ProgressView {
+                    GuideLoadingLabel(title: html == nil ? "Loading daily guide" : "Opening daily guide")
+                }
                     .tint(Palette.gold)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Palette.night.ignoresSafeArea())

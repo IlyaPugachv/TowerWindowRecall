@@ -34,6 +34,7 @@ struct LoadingSiteView: View {
     let error: String?
     let allowsReset: Bool
     @Binding var playback: LoaderTowerPlayback
+    let preparingGuide: Bool
     let onRetry: () -> Void
     let onReset: () -> Void
     @Environment(\.scenePhase) private var scenePhase
@@ -91,10 +92,19 @@ struct LoadingSiteView: View {
             LoaderTowerView(playback: $playback, animate: scenePhase == .active)
                 .frame(width: stageWidth, height: stageHeight)
                 .position(x: midpoint, y: stageBottom - stageHeight / 2)
+
+            if preparingGuide {
+                GuideLoadingLabel(title: "Preparing daily guide")
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                    .background(Palette.night.opacity(0.9), in: Capsule())
+                    .frame(width: availableWidth)
+                    .position(x: midpoint, y: (stageBottom + size.height) / 2)
+            }
         }
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading Tower Window Recall")
+        .accessibilityLabel(preparingGuide ? "Preparing daily guide" : "Loading Tower Window Recall")
     }
 
     private var wordmark: some View {
@@ -130,5 +140,29 @@ struct LoadingSiteView: View {
                 }
             }
         }
+    }
+}
+
+struct GuideLoadingLabel: View {
+    let title: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(title)
+            TimelineView(.animation(minimumInterval: 0.4, paused: reduceMotion || scenePhase != .active)) { context in
+                let count = reduceMotion ? 3 : Int(context.date.timeIntervalSinceReferenceDate / 0.4) % 3 + 1
+                Text("...").hidden().overlay(alignment: .leading) {
+                    Text(String(repeating: ".", count: count))
+                }
+            }
+            .foregroundStyle(Palette.gold)
+            .accessibilityHidden(true)
+        }
+        .font(.yardBody(.headline))
+        .foregroundStyle(Palette.cream)
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
     }
 }

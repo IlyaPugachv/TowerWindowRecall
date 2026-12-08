@@ -5,7 +5,7 @@ import UIKit
 enum AppRoute: Hashable { case home, map, practice, history, settings, finale }
 
 struct ContentView: View {
-    private static let minimumLoadingDuration: Duration = .seconds(2.5)
+    private static let minimumLoadingDuration: Duration = .seconds(3)
 
     let keeper: TowerKeeper
     @Binding var guideFinished: Bool
@@ -132,6 +132,7 @@ struct ContentView: View {
     }
     private var loadingView: some View {
         LoadingSiteView(error: app.loadError, allowsReset: !app.contentError, playback: $loaderPlayback,
+                        preparingGuide: !guideFinished,
                         onRetry: { Task { await load() } },
                         onReset: confirmLoadingReset)
     }
