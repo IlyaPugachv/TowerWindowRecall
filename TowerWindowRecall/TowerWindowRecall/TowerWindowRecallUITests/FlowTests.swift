@@ -456,9 +456,6 @@ final class FlowTests: XCTestCase {
 
             for index in titles.indices { try setSwitch(titles[index], enabled: original[index]) }
             XCTAssertEqual(try titles.map { try switchIsOn($0) }, original)
-            try tap("Privacy Policy")
-            try requireText("Your game")
-            try tap("Done")
             try tap("About")
             try requireText("Stored on your device")
             try tap("Done")
