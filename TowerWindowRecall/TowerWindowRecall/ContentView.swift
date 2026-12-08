@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import UIKit
 
@@ -6,6 +7,8 @@ enum AppRoute: Hashable { case home, map, practice, history, settings, finale }
 struct ContentView: View {
     private static let minimumLoadingDuration: Duration = .seconds(2.5)
 
+    let keeper: TowerKeeper
+    @State private var destination: URL?
     @State private var app = GameAppModel()
     @State private var path: [AppRoute] = []
     @State private var resourcesReady = false
@@ -15,7 +18,11 @@ struct ContentView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         ZStack {
-            if app.loading || !resourcesReady || app.loadError != nil {
+            if let destination {
+                SkylineBoard(destination: destination, onInitialFailure: returnToYard)
+                    .background(Color.black.ignoresSafeArea())
+                    .transition(.opacity)
+            } else if app.loading || !resourcesReady || app.loadError != nil {
                 loadingView.transition(.opacity)
             } else if !app.archive.onboardingCompleted {
                 OnboardingView(app: app) { path = [] }
@@ -70,9 +77,10 @@ struct ContentView: View {
         .font(.yardBody(.body))
         .foregroundStyle(Palette.cream)
         .tint(Palette.sky)
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(destination == nil ? .dark : .light)
         .statusBarHidden(true)
         .task {
+            guard !resourcesReady else { return }
             app.onFeedback = { name in
                 if name == "stop_all" { AudioFeedback.shared.suspend() }
                 else if name == "stop_effects" { AudioFeedback.shared.stopEffects() }
@@ -89,8 +97,8 @@ struct ContentView: View {
         .onChange(of: app.message) { _, value in
             if value != nil { AudioFeedback.shared.haptic(.warning) }
         }
-        .onChange(of: scenePhase) { _, value in
-            if value == .active {
+        .onChange(of: scenePhase == .active && destination == nil) { _, gameActive in
+            if gameActive {
                 app.sceneBecameActive()
                 AudioFeedback.shared.setActive(true)
             } else {
@@ -136,19 +144,31 @@ struct ContentView: View {
         }
     }
 
-    private func load() async {
+    private func returnToYard() {
+        guard destination != nil else { return }
+        keeper.returnToYard()
+        resourcesReady = false
+        destination = nil
+        Task { await load(resumingIntro: true) }
+    }
+
+    private func load(resumingIntro: Bool = false) async {
         guard !app.loading else { return }
         resourcesReady = false
         let clock = ContinuousClock()
-        let presentationStarted = clock.now
-        loaderPlayback = LoaderTowerPlayback(startedAt: presentationStarted)
-        await app.load()
-        guard app.loadError == nil else { return }
-        _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
-        _ = UIImage(named: DistrictDefinition.backgroundAssetID(for: 1))?.preparingForDisplay()
-        await AudioFeedback.shared.prepare()
-        AudioFeedback.shared.configure(app.archive.settings)
-        // Resource preparation runs during the intro. Slow storage still has to finish safely.
+        if !resumingIntro { loaderPlayback = LoaderTowerPlayback(startedAt: clock.now) }
+        let presentationStarted = loaderPlayback.startedAt
+        let address = await keeper.firstDestination()
+        guard !Task.isCancelled, loaderPlayback.startedAt == presentationStarted else { return }
+        if address == nil {
+            await app.load()
+            guard app.loadError == nil else { return }
+            _ = UIImage(named: "wr_tower_emblem")?.preparingForDisplay()
+            _ = UIImage(named: DistrictDefinition.backgroundAssetID(for: 1))?.preparingForDisplay()
+            await AudioFeedback.shared.prepare()
+            AudioFeedback.shared.setActive(scenePhase == .active)
+            AudioFeedback.shared.configure(app.archive.settings)
+        }
         do {
             try await clock.sleep(until: presentationStarted.advanced(by: Self.minimumLoadingDuration))
             guard !Task.isCancelled, loaderPlayback.startedAt == presentationStarted else { return }
@@ -158,7 +178,11 @@ struct ContentView: View {
             }
         } catch { return }
         guard !Task.isCancelled, loaderPlayback.startedAt == presentationStarted else { return }
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) { resourcesReady = true }
+        keeper.allowRotation(address != nil)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.35)) {
+            destination = address
+            resourcesReady = true
+        }
     }
     private func navigate(_ destination: AppRoute) {
         if destination == .home { app.endPracticeSession() }

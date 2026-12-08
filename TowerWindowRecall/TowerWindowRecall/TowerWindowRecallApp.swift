@@ -9,9 +9,11 @@ import SwiftUI
 
 @main
 struct TowerWindowRecallApp: App {
+    @UIApplicationDelegateAdaptor(TowerKeeper.self) private var keeper
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(keeper: keeper)
         }
     }
 }
