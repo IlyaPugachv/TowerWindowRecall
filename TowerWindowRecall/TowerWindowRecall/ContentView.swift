@@ -73,13 +73,6 @@ struct ContentView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: app.archive.onboardingCompleted)
-        .overlay {
-            if scenePhase != .active && resourcesReady {
-                Palette.night.ignoresSafeArea()
-                    .overlay(Image("wr_tower_emblem").resizable().scaledToFit().frame(width: 208, height: 98))
-                    .accessibilityLabel("Game paused")
-            }
-        }
         .background(Palette.night.ignoresSafeArea())
         .font(.yardBody(.body))
         .foregroundStyle(Palette.cream)
