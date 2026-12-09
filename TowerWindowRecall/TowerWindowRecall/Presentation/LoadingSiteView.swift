@@ -413,7 +413,6 @@ extension SkylineBoard {
 
             attemptedProcessRecovery = true
             removePopup()
-            // Start a GET so recovery does not replay a submitted form.
             let address = webView.url.flatMap { url in
                 ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? url : nil
             } ?? destination
