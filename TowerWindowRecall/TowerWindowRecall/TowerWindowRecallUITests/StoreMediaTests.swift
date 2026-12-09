@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class StoreMediaTests: XCTestCase {
-    private let app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
+    private let app = XCUIApplication()
     private let terraceTargets = [1, 2, 5, 10, 14, 18]
 
     override func setUpWithError() throws {

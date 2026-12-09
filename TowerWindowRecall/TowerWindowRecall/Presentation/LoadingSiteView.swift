@@ -180,12 +180,13 @@ extension SkylineBoard {
         private var isUserAgentReady = false
         private var preparation: WKNavigation?
         private var awaitingFirstPage = false
+        private var attemptedProcessRecovery = false
         private var firstPageTimeout: Task<Void, Never>?
-        private let onInitialFailure: () -> Void
+        private let onLoadFailure: () -> Void
 
-        init(destination: URL, onInitialFailure: @escaping () -> Void) {
+        init(destination: URL, onLoadFailure: @escaping () -> Void) {
             self.destination = destination
-            self.onInitialFailure = onInitialFailure
+            self.onLoadFailure = onLoadFailure
         }
 
         func attach(_ pane: WKWebView) {
@@ -255,6 +256,11 @@ extension SkylineBoard {
             destination = address
             guard isUserAgentReady, let pane, lastDestination != address else { return }
             lastDestination = address
+            attemptedProcessRecovery = false
+            loadPage(address, in: pane)
+        }
+
+        private func loadPage(_ address: URL, in pane: WKWebView) {
             firstPageTimeout?.cancel()
             awaitingFirstPage = true
             firstPageTimeout = Task { [weak self] in
@@ -262,7 +268,7 @@ extension SkylineBoard {
                 catch { return }
                 self?.finishFirstPage(failed: true)
             }
-            if pane.load(URLRequest(url: destination)) == nil {
+            if pane.load(URLRequest(url: address)) == nil {
                 finishFirstPage(failed: true)
             }
         }
@@ -272,7 +278,7 @@ extension SkylineBoard {
             awaitingFirstPage = false
             firstPageTimeout?.cancel()
             firstPageTimeout = nil
-            if failed { onInitialFailure() }
+            if failed { onLoadFailure() }
         }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -387,12 +393,31 @@ extension SkylineBoard {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            guard webView === pane else { return }
-            if isUserAgentReady {
-                finishFirstPage(failed: true)
-            } else {
-                finishUserAgentPreparation(base: nil)
+            if webView === popup {
+                removePopup()
+                return
             }
+            guard webView === pane else { return }
+            guard isUserAgentReady else {
+                finishUserAgentPreparation(base: nil)
+                return
+            }
+            if awaitingFirstPage {
+                finishFirstPage(failed: true)
+                return
+            }
+            guard !attemptedProcessRecovery else {
+                onLoadFailure()
+                return
+            }
+
+            attemptedProcessRecovery = true
+            removePopup()
+            // Start a GET so recovery does not replay a submitted form.
+            let address = webView.url.flatMap { url in
+                ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? url : nil
+            } ?? destination
+            loadPage(address, in: webView)
         }
 
         private func installPopupCloseGesture(on surface: WKWebView) {

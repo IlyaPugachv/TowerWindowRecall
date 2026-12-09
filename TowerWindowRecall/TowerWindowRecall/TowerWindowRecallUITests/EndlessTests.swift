@@ -6,7 +6,7 @@ final class EndlessTests: XCTestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
+        app = XCUIApplication()
         app.launch()
     }
 

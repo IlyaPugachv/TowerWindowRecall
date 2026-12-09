@@ -3,7 +3,7 @@ import UIKit
 
 @MainActor
 final class SmokeTests: XCTestCase {
-    private let app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
+    private let app = XCUIApplication()
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -15,6 +15,13 @@ final class SmokeTests: XCTestCase {
     }
 
     func testLaunchAndExposeInterface() throws {
+        let closeGuide = app.buttons["Close guide"]
+        if closeGuide.waitForExistence(timeout: 20) {
+            let webView = app.webViews.firstMatch
+            XCTAssertTrue(webView.waitForExistence(timeout: 8), "The daily guide should render inside the app.")
+            closeGuide.tap()
+            XCTAssertTrue(closeGuide.waitForNonExistence(timeout: 5))
+        }
         let loader = app.descendants(matching: .any).matching(
             NSPredicate(format: "label == %@", "Loading Tower Window Recall")
         ).firstMatch

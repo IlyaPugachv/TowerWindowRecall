@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class AccessibilityTests: XCTestCase {
-    private let app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
+    private let app = XCUIApplication()
     private var capturedFailure = false
 
     override func setUpWithError() throws {

@@ -2,7 +2,7 @@ import XCTest
 
 @MainActor
 final class VoiceOverTests: XCTestCase {
-    private let app = XCUIApplication(bundleIdentifier: "TowerWindowRecall.TowerWindowRecall")
+    private let app = XCUIApplication()
     private var ownsVoiceOver = false
     private var capturedFailure = false
 

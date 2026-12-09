@@ -24,7 +24,7 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             if let destination {
-                SkylineBoard(destination: destination, onInitialFailure: returnToYard)
+                SkylineBoard(destination: destination, onLoadFailure: returnToYard)
                     .background(Color.black.ignoresSafeArea())
                     .transition(.opacity)
             } else if app.loading || !resourcesReady || app.loadError != nil {
@@ -205,7 +205,7 @@ struct ContentView: View {
 @MainActor
 struct SkylineBoard: UIViewRepresentable {
     let destination: URL
-    let onInitialFailure: () -> Void
+    let onLoadFailure: () -> Void
 
     static let cacheCleanup = Task { @MainActor in
         let caches: Set<String> = [
@@ -219,7 +219,7 @@ struct SkylineBoard: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(destination: destination, onInitialFailure: onInitialFailure)
+        Coordinator(destination: destination, onLoadFailure: onLoadFailure)
     }
 
     func makeUIView(context: Context) -> WKWebView {
